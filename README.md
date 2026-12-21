@@ -2,7 +2,10 @@
 
 이번 달에 먼저 진열할 상품과 품절 시 바꿔 넣을 재고를 한 화면에서 비교하는 쇼핑몰 진열 기획 도구입니다. 청소기·로봇청소기와 공기청정기·냉난방 가전 두 분류를 지원하며, 2027년 마케팅 달력과 [GenRank.com](https://www.genrank.com/) AI 추천 데이터를 결합해 **클릭 한 방 배치·품절 대체·임시저장·CSV 다운로드**까지 바로 이어집니다.
 
-[라이브 서비스](https://rehearsal.exito-com.co.kr/) · [사용법과 화면 설계](STORYBOARD.md) · [디자인 시스템](DESIGN_SYSTEM.md)
+- **Live Service**: https://rehearsal.exito-com.co.kr
+- **Demo Video**: https://youtu.be/z2fwor58o1Y
+
+[사용법과 화면 설계](STORYBOARD.md) · [디자인 시스템](DESIGN_SYSTEM.md)
 
 ## 화면 미리보기
 
