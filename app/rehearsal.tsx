@@ -1,0 +1,174 @@
+"use client";
+import {useEffect,useMemo,useRef,useState} from "react";
+import {ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, Download, FolderOpen, Info, ListOrdered, PackageOpen, Save, Trash2, Undo2, Upload, X, RefreshCw} from "lucide-react";
+import {type Reading} from "../lib/shop";
+import {catalog,departments,seasons,sourceURL} from "../lib/catalog";
+import {download,maxBytes,parseStock,stockCSV} from "../lib/csv";
+import {correctDept,delta,exportGuide,guide,nameOf,startBoard,swap,validate,type Board,type Guide} from "../lib/planner";
+import {Art,Channel,Logo} from "./visuals";
+import {Competition} from "./competition";
+
+type Draft={id:string;title:string;time:string;board:Board};
+const titles={upload:"재고 CSV 업로드",save:"진열안 임시저장",drafts:"저장한 진열안",help:"사용 가이드",calc:"예상치는 어떻게 계산하나요?",reserve:"대체 재고",questions:"품절되면 빠지는 손님 질문"};
+type Popup=keyof typeof titles;
+const cash=(n:number)=>n.toLocaleString("ko-KR")+"원";
+export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
+ const [b,setBoard]=useState(()=>startBoard(dept));
+ const [history,stack]=useState<Board[]>([]);
+ const [ready,activate]=useState(false);
+ const [drafts,list]=useState<Draft[]>([]);
+ const [popup,open]=useState<Popup|null>(null);
+ const [msg,tell]=useState("");
+ const [warning,alertUser]=useState("");
+ const [error,warn]=useState("");
+ const [name,rename]=useState("");
+ const [asked,ask]=useState("");
+ const dialog=useRef<HTMLDialogElement>(null);
+ const storage="genrank.v2."+dept;
+ const g=useMemo(()=>guide(b,data,dept),[b,data,dept]);
+ const {season,ordinary,current,loss,after}=g;
+ const deptName=departments.find(d=>d.key===dept)!.title;
+ const live=data.mode==="live";
+ const picked=g.rows.filter(r=>r.active);
+ const sample=catalog(dept).stock;
+ 
+ const max=Math.max(current.total,loss.total,after.total,ordinary,1);
+ useEffect(()=>{
+  try{
+   const auto=localStorage.getItem(storage);
+   const params=new URLSearchParams(location.search);
+   const month=Number(params.get("month"));
+   const initial=auto?validate(JSON.parse(auto),dept):startBoard(dept);
+   if(seasons[month-1])window.history.replaceState(null,"",location.pathname);
+   setBoard(seasons[month-1]?{...initial,month,event:params.get("event")==="1"}:initial);
+   const saved:Draft[]=JSON.parse(localStorage.getItem(storage+".drafts")??"[]");
+   list(saved.map(d=>{if(typeof d.title!=="string"||typeof d.time!=="string"||typeof d.id!=="string")throw Error();
+    return {...d,board:validate(d.board,dept)}}));
+  }catch{alertUser("일부 저장 내용을 열지 못했습니다. 이 창에서는 CSV로 보관해 주세요.");return}
+  activate(true);
+ },[dept,storage]);
+ useEffect(()=>{
+  if(!ready)return;
+  try{localStorage.setItem(storage,JSON.stringify(b));alertUser("")}
+  catch{alertUser("자동 저장할 공간이 없습니다. CSV로 보관해 주세요.")}
+ },[b,ready,storage]);
+ useEffect(()=>{if(popup){dialog.current?.showModal()}else dialog.current?.close()},[popup]);
+ function show(p:Popup){
+   ask("");warn("");rename(b.month+"월 "+g.occasion+" "+String.fromCharCode(65+drafts.length%26)+"안");open(p);
+ }
+ function edit(next:Board,message=""){
+   stack(prev=>[...prev.slice(-14),b]);setBoard(next);tell(message);
+ }
+ function undo(){
+   if(history.length){setBoard(history[history.length-1]);stack(history.slice(0,-1));tell("직전 진열안으로 되돌렸습니다.")}
+ }
+ function save(next:Draft[]){
+   if(!ready){warn("이 브라우저에는 저장할 수 없습니다.");return false}
+   try{localStorage.setItem(storage+".drafts",JSON.stringify(next));list(next);return true}
+   catch{warn("저장 공간이 부족합니다. CSV로 보관해 주세요.");return false}
+ }
+ async function upload(f?:File){
+  if(!f)return;
+  try{
+   if(f.size>maxBytes||!f.name.toLowerCase().endsWith(".csv"))throw Error("1MB 이하의 CSV를 선택하세요.");
+   const rows=parseStock(await f.text());
+   if(!correctDept(rows,dept))throw Error("상품 유형을 확인한 뒤 해당 분류에서 올려 주세요.");
+   if(dialog.current?.open){edit({...startBoard(dept,b.month,rows,f.name),event:b.event,boost:b.boost},"재고를 교체했습니다.");open(null)}
+  }catch(e){warn(e instanceof Error?e.message:"파일을 읽을 수 없습니다.")}
+ }
+ function toggle(s:string){
+   edit({...b,out:b.out.includes(s)?b.out.filter(t=>t!==s):[...b.out,s]},"");
+ }
+ function replace(row:Guide["rows"][number]){
+   if(row.pick){const next=swap(b,row);edit(next,row.p.brand+" 대신 "+nameOf(row.pick)+" 진열 중 · 교체 후 평소 대비 "+delta(guide(next,data,dept).available.total,ordinary));}
+ }
+ const downloadPlan=()=>download("2027-"+b.month+"월-진열안.csv",exportGuide(b,g,data));
+ const kpis=[["현재 진열",current.total],["품절되면",loss.total],["교체하면",after.total]] as const;
+ return <>
+ <header><div className="wrap nav"><Logo/><nav><a href="#board">진열판</a><a href="#competitors">경쟁 브랜드</a></nav>
+ <div className="tools"><button onClick={()=>show("help")} aria-label="사용 가이드"><CircleHelp size={19}/></button>
+ <button onClick={()=>show("drafts")}><FolderOpen size={18}/>저장함 {drafts.length}</button>
+ <button className="btn" onClick={()=>show("save")}><Save size={16}/>임시저장</button></div></div></header>
+ <main className="wrap">
+ <div className="hero line"><div><div className="eyebrow"><span className="tag">{live?"API 실측":"체험용 예시"}</span>{data.week} 시작 주 · <a href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ↗</a></div>
+ <h1>이번 달 진열 순서 기획 가이드</h1></div>
+ <div className="actions"><button className="btn" onClick={()=>show("upload")}><Upload size={16}/>재고 CSV 업로드</button><button className="btn solid" onClick={downloadPlan}><Download size={17}/>진열안 CSV</button></div></div>
+ {data.mode==="fallback"&&<p role="alert" className="error">GenRank 연결이 지연돼 가상 응답과 순위를 보여드립니다.</p>}
+ {warning&&<p className="error" role="alert">{warning}</p>}
+ <section className="calendar paper" aria-label="2027년 마케팅 달력">
+ <div className="monthline"><b><CalendarDays size={19}/>2027년</b><div className="months">{seasons.map(s=><button aria-pressed={s.month===b.month} key={s.month} onClick={()=>edit({...b,month:s.month,event:false})}>{s.month}월</button>)}</div></div>
+ <div className="season"><div className="dateArt" aria-hidden="true"><i/>{String(b.month).padStart(2,"0")}</div><div className="seasonText"><div className="occasions" role="group" aria-label="이달의 행사">
+ {[season.name,season.event].map((title,i)=><button key={title} aria-pressed={Number(!!b.event)===i} onClick={()=>edit({...b,event:i===1})}>{title}</button>)}</div><p>{season.keywords}</p></div>
+ <label className="select"><select aria-label="상품 분류" value={dept} onChange={e=>{location.assign("/category/"+e.target.value+"?month="+b.month+"&event="+Number(!!b.event))}}>{departments.map(d=><option key={d.key} value={d.key}>{d.title}</option>)}</select><ChevronDown size={16}/></label>
+ </div>
+ <div className="seasonFocus"><span><b>{g.occasion}</b>에 살펴볼 {g.focus} 재고</span>
+ {g.featured.length?<strong>{[...new Set(g.featured.map(p=>p.brand))].slice(0,3).join(" · ")}</strong>:<span>AI 답변에 나온 재고가 없어요.</span>}
+ <a href={"/category/"+g.theme.key}>{g.theme.title} 쪽도 보기 <ArrowRight size={14}/></a></div>
+ </section>
+ <div className="workspace" id="board">
+ <section className="paper shelf">
+ <div className="line sectionHead"><div><h2>우리 가게 진열판</h2><p>{b.file||"샘플 재고"} · 진열 {b.order.length}개 <button className="link" onClick={()=>show("reserve")}>대체 재고 {g.reserves.length}개 보기</button></p></div>
+ <div className="tools"><button disabled={!history.length} onClick={undo}><Undo2 size={16}/>되돌리기</button>
+ <button onClick={()=>edit({...startBoard(dept,b.month),event:b.event},"샘플 재고로 돌아왔습니다.")}>초기화</button></div></div>
+ <div className="suggest"><ListOrdered size={22}/><div><b>{g.recommended[0].priority?nameOf(g.recommended[0].p)+"부터 진열하세요":"진열 순서를 정할 자료가 부족해요"}</b>
+ <p>{g.changed?"추천 배치 시 평소 대비 "+delta(g.sortedScore,ordinary)+" 예상":"현재 순서를 유지하세요"}<span className="assume"> · {g.focus} 수요 +{b.boost}% 가정</span></p></div>
+ <button className="btn solid" disabled={!g.changed} onClick={()=>edit({...b,order:g.newOrder},"추천 순서대로 배치했습니다.")}>{g.changed?"이 순서대로 바로 배치":"추천 순서 적용 중"}<Check size={15}/></button></div>
+ <div className="notice" role="status">{msg||"상품을 눌러 품절 상황을 시험하세요. 여러 개를 고를 수 있습니다."}</div>
+ <div className="pickArea"><a className="quick" href="#impact" aria-label="평소 대비 예상치와 대체 상품 보기"><span>평소 대비 예상 지수 <ArrowRight size={14}/></span>{kpis.map(([title,n])=><span key={title}>{title}<b>{delta(n,ordinary)}</b></span>)}</a>
+ <ol className="products">{g.rows.map(({p,i,share})=>{
+ const chosen=b.out.includes(p.sku),place=g.newOrder.indexOf(p.sku)+1;
+ return <li key={p.sku}><button className={"product"+(chosen?" chosen":"")} aria-pressed={chosen} onClick={()=>toggle(p.sku)}>
+ <span className="picture"><span className="pos">{i+1}</span><Art item={p}/><span className="flag">{chosen?"품절 취소":"가상 품절"}</span></span>
+ <span className="caption"><span className="maker">{p.brand}<span className="rank">{place===i+1?place+"번 유지":i+1+" → "+place+"번"}</span></span>
+ <strong>{p.model}</strong><small>{cash(p.price)} · 재고 {p.stock}개</small>
+ <span className="contrib"><span>가게 기여도</span><b>{share.toFixed(1)}%</b></span></span>
+ </button></li>})}</ol></div>
+ <details className="order"><summary>추천 순서와 품절 시 다음 상품</summary>{g.recommended.map(({p,pick},i)=><p key={p.sku}>{i+1}. {nameOf(p)} → {pick?nameOf(pick):"빈자리 남음"}</p>)}</details>
+ </section>
+ <aside><section className="impact" id="impact">
+ <div className="line"><h2>예상 AI 추천 유입 지수</h2><button aria-label="계산 방법" onClick={()=>show("calc")}><Info size={19}/></button></div>
+ <p>{g.preview?"첫 상품이 품절된다면":picked.length+"개 품절을 가정하면"} · 평소 진열을 100으로 계산</p>
+ <div className="chart" aria-live="polite">{kpis.map(([label,n])=><div className="meter" key={label}><div className="line"><span>{label} <small className="indexValue">{ordinary>0?(n/ordinary*100).toFixed(1):"—"}</small></span><b>{delta(n,ordinary)}</b></div><div className="track"><i style={{width:n/max*100+"%"}}/></div></div>)}</div>
+ <div className="vsNow">지금과 비교하면 <strong>품절 {delta(loss.total,current.total)} · 교체 {delta(after.total,current.total)}</strong></div>
+ <div className="footnote">{live?"GenRank 실측 답변과 순위":"가상 AI 답변과 순위"}로 계산한 진열 비교용 수치예요. 실제 방문자 수나 가게를 언급한 횟수는 집계하지 않아요. <a className="sourceLight" href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ({data.week} 시작 주) ↗</a></div>
+ <label className="factor">{g.focus} 수요가 평소보다<select value={b.boost} onChange={e=>edit({...b,boost:Number(e.target.value)})}>{[0,10,20,30,50].map(n=><option key={n} value={n}>{n===0?"같다면":n+"% 늘면"}</option>)}</select></label>
+ </section>
+ <section className="paper swaps"><div className="line"><h2>품절되면 뭘 올릴까요?</h2><a className="cardSource" href={sourceURL(dept)} target="_blank" rel="noreferrer">GenRank.com ↗</a></div>
+ {picked.map(r=><div className="swap" key={r.p.sku}>
+ <div className="line"><span className="old">{nameOf(r.p)}</span><span className={r.pick?"tag":"tag amber"}>{r.pick?"대체 상품 있음":"빈자리 남음"}</span></div>
+ {r.pick?<><div className="next"><Art item={r.pick}/><div><b>{nameOf(r.pick)}</b><p>{cash(r.pick.price)} · 재고 {r.pick.stock}개</p><small>{r.pick.rank?"분류 "+r.pick.rank+"위 · ":""}관련 답변 {r.pick.hits.length}건</small></div></div>
+ <button className="btn outline" onClick={()=>replace(r)}><RefreshCw size={15}/>이 상품으로 바로 교체</button></>:<p>같은 유형 중 AI 답변에 나온 대체 재고가 없습니다.</p>}
+ </div>)}
+ <button className="line detailLink" onClick={()=>show("questions")}>품절되면 빠지는 손님 질문 {new Set(g.gaps.map(i=>data.answers[i].question)).size}개 <ArrowRight size={16}/></button>
+ </section>
+ <section className="paper evidence"><h2>살펴본 AI 답변</h2><div className="chips">{Array.from(new Set(data.answers.map(a=>a.model))).map(n=><Channel key={n} name={n}/>)}</div>
+ <p>{live?"유효한 답변":"가상 답변"} {data.answers.length}건 · {data.week} 시작 주 · <a href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ↗</a></p></section></aside></div>
+ <Competition data={data} dept={dept}/>
+ <footer className="line"><span>{ready&&!warning?"이 브라우저에 자동 저장됩니다.":"진열안은 CSV로 보관할 수 있습니다."} 쇼핑몰 진열은 바뀌지 않습니다.</span><a href={sourceURL(dept)}>출처: GenRank.com ↗</a></footer>
+ </main>
+ <dialog ref={dialog} aria-labelledby="dialogTitle" onCancel={()=>open(null)}>
+ <div className="line"><h2 id="dialogTitle">{popup&&titles[popup]}</h2><button aria-label="닫기" onClick={()=>open(null)}><X/></button></div>
+ {popup==="upload"&&<><p>{deptName} 전용 · UTF-8 CSV, 최대 1MB, 2~500행입니다. 진열 Y와 대체 후보 N에 각각 재고가 필요합니다. 파일은 이 브라우저에만 저장됩니다.</p>
+ <button className="link" onClick={()=>download("샘플.csv",stockCSV(sample))}>샘플 CSV 다운로드</button>
+ <input type="file" aria-label="재고 파일" accept=".csv" onChange={e=>{void upload(e.target.files?.[0]);e.target.value=""}}/></>}
+ {popup==="help"&&<><p>1. 월, 행사와 상품 분류를 고른 뒤 샘플로 시작하거나 재고 CSV를 올리세요.</p><p>2. 추천 순서대로 배치한 뒤 품절될 상품을 누르세요. 선택 전에는 첫 상품을 예로 듭니다.</p><p>3. 대체 상품과 예상치를 살펴보고 교체하세요. 되돌리기로 이전 상태를 비교할 수 있습니다.</p><p>4. 임시저장한 안은 같은 브라우저·분류의 저장함에서 여세요. 재고 자료는 공용 기기에 남기지 마세요.</p></>}
+ {popup==="calc"&&<><p>{data.week} 시작 주 · {live?"GenRank API 실측":"체험용 가상 응답"} · {deptName}</p>
+ <p>처음 불러온 순서에서 계절 효과를 뺀 가게 점수를 100으로 놓습니다. 각 지수는 해당 점수를 평소 점수로 나눠 100을 곱한 값입니다. 막대 옆은 평소 대비 증감률이고, ‘지금과 비교하면’은 현재 진열 대비 증감률입니다. 비교 기준이 0이면 증감률을 표시하지 않습니다.</p>
+ <p>질문과 AI가 같은 답변은 한 번 셉니다. 제품이나 브랜드가 나온 답변마다 1점에 1 ÷ (분류 순위 + 1)을 더합니다. 순위가 없으면 1점입니다.</p>
+ <p>이달의 {g.focus}에만 {b.boost}%를 더하고, 앞에 놓인 상품 수 × 0.12에 1을 더한 값으로 나눕니다. 진열 위치와 계절 효과는 시연용 가정입니다.</p>
+ <p>한 답변에 여러 상품이 있으면 최고점만 남겨 각 상품 점수 비율대로 나눕니다. 가게 기여도는 전체 점수에서 차지하는 비율입니다. 대체 상품은 해당 자리에서 새로 더할 수 있는 점수가 높은 재고부터 고릅니다.</p>
+ <p>품절 직전과 비교하면 품절 시 {delta(loss.total,current.total)}, 교체 시 {delta(after.total,current.total)}입니다. {data.skipped}건은 자료가 불완전해 제외했습니다.</p>
+ <a href={sourceURL(dept)}>출처: GenRank.com ↗</a></>}
+ {popup==="save"&&<form onSubmit={e=>{e.preventDefault();if(!name.trim()){warn("이름을 입력하세요.");return}
+ if(save([{id:crypto.randomUUID(),title:name.trim(),time:new Date().toLocaleString("ko-KR"),board:b},...drafts])){open(null);tell(name+" 저장 완료")}}}>
+ <p>{b.month}월 · {g.occasion} · {deptName}<br/>이 브라우저에 재고와 진열 순서를 저장합니다.</p>
+ <label>진열안 이름<input value={name} maxLength={50} onChange={e=>rename(e.target.value)}/></label><button className="btn solid">저장하기</button></form>}
+ {popup==="drafts"&&<><p>{deptName} · {drafts.length?drafts.length+"개":"아직 저장한 안이 없습니다."}</p>{drafts.map(d=><div key={d.id} className="line saved">
+ <button onClick={()=>{edit(d.board,d.title+" 불러오기 완료");open(null)}}><b>{d.title}</b><small>{d.board.month}월 {d.board.event?seasons[d.board.month-1].event:seasons[d.board.month-1].name} · {d.time}</small></button>
+ <button aria-label={d.title+" 삭제"} onClick={()=>asked!==d.id?ask(d.id):save(drafts.filter(item=>item.id!==d.id))}>{asked===d.id?"삭제 확인":<Trash2 size={17}/>}</button></div>)}</>}
+ {popup==="reserve"&&b.items.filter(p=>!b.order.includes(p.sku)).map(p=><p key={p.sku}>{nameOf(p)} · {b.out.includes(p.sku)?"가상 품절":p.stock+"개"} · {cash(p.price)}</p>)}
+ {popup==="questions"&&<><p>{g.gaps.length?g.gaps.length+"건의 답변이 빠집니다.":"빠지는 답변이 없습니다."}</p>
+ {g.gaps.map(i=><div className="question" key={i}><Channel name={data.answers[i].model}/><p><a target="_blank" rel="noreferrer" href={data.answers[i].slug?"https://www.genrank.com/ko-kr/q/"+encodeURIComponent(data.answers[i].slug):sourceURL(dept)}>{data.answers[i].question} ↗</a></p><span className={after.answers.has(i)?"tag":"tag amber"}>{after.answers.has(i)?"교체 후 다시 포함":"빈자리 남음"}</span></div>)}</>}
+ {error&&<p role="alert" className="error">{error}</p>}
+ </dialog></>
+}

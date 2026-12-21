@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {sample,sampleStock} from "../lib/sample";
+import {simulate, type Reading} from "../lib/shop";
+import {parseStock,stockCSV,planCSV} from "../lib/csv";
+import {dataLoader,requestData} from "../lib/genrank";
+test("한 상품의 품절, 공동 추천과 미회복 구분",()=>{
+ const plan=simulate(sampleStock,["VC-101"],sample);
+ assert.equal(plan.gaps.length,4);assert.equal(plan.recovered,3);
+ assert.equal(plan.swaps[0].pick?.sku,"VC-107");
+ assert.equal(plan.missing.size,1);
+ assert.ok(!plan.gaps.includes(5));
+ assert.match(planCSV(plan,sample,"샘플"),/VC-107/);
+});
+test("진열 조합 64개에서 중복 회복과 재고 없는 후보 방지",()=>{
+ for(let i=0;i<64;i++){
+   const plan=simulate(sampleStock,sampleStock.slice(0,6).filter((_,j)=>i&(1<<j)).map(p=>p.sku),sample);
+   const picks=plan.swaps.flatMap(s=>s.pick?[s.pick]:[]);
+   assert.equal(picks.length,new Set(picks.map(p=>p.sku)).size);
+   assert.ok(picks.every(p=>!p.display&&p.stock>0));
+   const hits=picks.flatMap(p=>p.restored);
+   assert.equal(hits.length,plan.recovered);
+   assert.equal(new Set(hits).size,hits.length);
+   assert.equal(plan.left+plan.recovered+plan.missing.size,plan.before);
+ }
+});
+test("CSV 왕복, 잘못된 가격, 중복 키, 수식, 깨진 파일 거절",()=>{
+ const text=stockCSV(sampleStock);assert.equal(parseStock(text).length,14);
+ for(const content of [text.replace("1590000","-1"),text.replace("VC-102","VC-101"),text.replace("로보락","=SUM(1)"),"\uFFFD",""])assert.throws(()=>parseStock(content));
+});
+test("같은 브랜드의 다른 모델 자동 연결 방지",()=>{
+ const data={...sample,answers:[{...sample.answers[0],names:["로보락 가상모델"]}]};
+ assert.equal(simulate(sampleStock,["VC-101"],data).before,0);
+});
+test("공식 응답 형태 모의 호출과 동일 주차, 실패 응답 필터",async()=>{
+ const question={slug:"test",text:"무선 청소기",status:"active"};
+ const week_start="2026-12-20";
+ const calls:string[]=[];
+ const data=await requestData("dummy",async(url,opts)=>{
+   const u=new URL(String(url));
+   calls.push(u.pathname); assert.equal(u.searchParams.get("language"),"ko");
+   assert.equal(new Headers(opts?.headers).get("Authorization"),"Bearer dummy");
+   assert.ok(!u.href.includes("dummy"));
+   if(u.pathname.endsWith("/questions"))return Response.json({questions:[question,{slug:"old",status:"retired"}]});
+   if(u.pathname.endsWith("/rankings"))return Response.json({week_start,rankings:[{name:"LG전자",rank:1,previous_rank:3}]});
+   assert.equal(u.searchParams.get("slugs"),"test");
+   const row={model_id:"abc",status:"ok",entities:[{name:"LG전자"}]};
+   return Response.json({results:[{question,week_start,models:[{model_id:"abc",name:"테스트 AI"}],responses:[row,{...row,status:"failed"}]}]});
+ });
+ assert.equal(calls.length,3);assert.equal(data.mode,"live");assert.equal(data.trends["lg전자"],2);
+ assert.equal(data.answers.length,1);assert.equal(data.skipped,1);
+});
+test("키 없음, 장애 대체, 동시 요청과 한국 일요일 갱신",async()=>{
+ let n=0,now=Date.parse("2026-12-26T23:59:00+09:00");
+ const load=dataLoader(async():Promise<Reading>=>{n++;if(n===2)throw Error("failure");return {...sample,mode:"live"};},()=>now);
+ assert.equal((await load()).mode,"sample");assert.equal(n,0);
+ await Promise.all([load("mock"),load("mock")]);assert.equal(n,1);
+ now+=61000;assert.equal((await load("mock")).mode,"fallback");assert.equal(n,2);
+ now+=301000;assert.equal((await load("mock")).mode,"live");assert.equal(n,3);
+});
+import { guide,startBoard,swap,validate,exportGuide,delta } from "../lib/planner";
+import { air, catalog, departments } from "../lib/catalog";
+import { lookup, mockProfile } from "../lib/brands";
+test("두 분류의 12개월 진열과 재고·공동 추천·복원 검증",()=>{
+ for(const {key} of departments)for(let month=1;month<=12;month++){
+ const b=startBoard(key,month),d=catalog(key).reading;
+ const g=guide(b,d,key);
+ assert.ok(g.ordinary>0&&g.sortedScore>=g.current.total);
+ assert.ok(Math.abs(g.rows.reduce((n,r)=>n+r.share,0)-100)<0.001);
+ assert.ok(g.current.total>=g.loss.total);
+ assert.equal(guide({...b,order:g.newOrder},d,key).current.total,g.sortedScore);
+ const all=guide({...b,out:b.order},d,key);
+ const ids=all.rows.flatMap(r=>r.pick?[r.pick.sku]:[]);
+ assert.equal(ids.length,new Set(ids).size);assert.equal(all.loss.total,0);
+ const first=g.rows[0];assert.ok(first.pick);
+ const edited=swap(b,first);assert.equal(edited.order[0],first.pick.sku);
+ assert.deepEqual(validate(JSON.parse(JSON.stringify(edited)),key).order,edited.order);
+ assert.ok(!guide(edited,d,key).reserves.some(p=>p.sku===first.p.sku));
+ const csv=exportGuide(b,g,d); assert.ok(csv.includes(first.pick.sku)&&csv.includes(first.p.sku));
+ }assert.equal(delta(10,0),"비교 기준 없음");
+});
+test("월 변경에 따른 우선순위와 점수, 품절 후 빈자리",()=>{
+ const key=departments[0].key,d=catalog(key).reading;
+ const b=startBoard(key,3);const a=guide(b,d,key);
+ assert.ok(a.changed);assert.notEqual(a.current.total,guide({...b,month:2},d,key).current.total);
+ assert.equal(guide({...b,items:b.items.filter(p=>p.display)},d,key).rows[0].pick,null);
+ console.log("3월",a.newOrder, [a.current,a.loss,a.after].map(v=>delta(v.total,a.ordinary)));
+});
+test("브랜드 검색과 사이트별 출처 및 HTTPS 보호",async()=>{
+ const hits:string[]=[];
+ const p=await lookup("위닉스",air,async<T>(url:string)=>{
+ hits.push(url);
+ return (url.includes("search")?{entities:[{id:"w",slug:"위닉스",name:"위닉스"}]}:{
+ entity:{name:"위닉스",slug:"위닉스",site:{reading:{crawlers:{gptbot:"open"}},links:{linking_domains:120},cited_pages:{list:[{url:"javascript:1"},{url:"https://review.example/page"}]}}},
+ categories:[{key:air,rank:3}],sources:[{domain:"a.example",answers:10,surfaces:3}]}) as T;
+ });
+ assert.equal(hits.length,2);assert.equal(p?.rank,3);assert.equal(p?.pages.length,1);assert.equal(p?.links,120);
+ assert.equal(mockProfile("없는브랜드",air),null);assert.equal(mockProfile("Dyson",air)?.name,"다이슨");
+});
