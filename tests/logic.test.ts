@@ -59,7 +59,7 @@ test("키 없음, 장애 대체, 동시 요청과 한국 일요일 갱신",async
  now+=301000;assert.equal((await load("mock")).mode,"live");assert.equal(n,3);
 });
 import { guide,startBoard,swap,validate,exportGuide,delta,encodeShareQuery,applyShareQuery } from "../lib/planner";
-import { analyzeReading } from "../lib/insights";
+import { analyzeOutageQuestions } from "../lib/insights";
 import { air, catalog, departments } from "../lib/catalog";
 import { lookup, mockProfile } from "../lib/brands";
 test("두 분류의 12개월 진열과 재고·공동 추천·복원 검증",()=>{
@@ -98,12 +98,14 @@ test("브랜드 검색과 사이트별 출처 및 HTTPS 보호",async()=>{
  assert.equal(hits.length,2);assert.equal(p?.rank,3);assert.equal(p?.pages.length,1);assert.equal(p?.links,120);
  assert.equal(mockProfile("없는브랜드",air),null);assert.equal(mockProfile("Dyson",air)?.name,"다이슨");
 });
-test("실측 역전·집중 발견 분석 및 공유 링크 복원 검증",()=>{
- const summary=analyzeReading(sample);
- assert.ok(summary.totalAnswers>0&&summary.uniqueQuestions>0);
- assert.ok(summary.headline.includes("순위 역전 실측")||summary.headline.includes("상위 2개 브랜드"));
- assert.ok(summary.basisLine.includes("분모="));
- assert.ok(summary.topBrandCoveragePct>0);
+test("품절 영향 질문 리허설(Before -> After) 분석 및 공유 링크 복원 검증",()=>{
+ const b0=startBoard(departments[0].key,3);
+ const g0=guide({...b0,out:[b0.order[0]]},sample,departments[0].key);
+ const summary=analyzeOutageQuestions(g0,sample);
+ assert.ok(summary.totalAnswers>0&&summary.totalQuestions>0);
+ assert.ok(summary.brokenQuestionCount>0);
+ assert.ok(summary.savedQuestionCount>0);
+ assert.ok(summary.items.every(i=>Boolean(i.slug&&i.question)));
  const b=startBoard(departments[0].key,6);
  const edited={...b,event:true,boost:30,out:[b.order[0]],order:[...b.order.slice(1),b.order[0]]};
  const q=encodeShareQuery(edited);

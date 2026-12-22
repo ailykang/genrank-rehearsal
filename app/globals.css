@@ -248,26 +248,29 @@ dialog input::file-selector-button{margin-right:12px;font-weight:650;color:var(-
   .monthActions .miniBtn{flex:1}
 }
 
-/* 타깃 히어로 · 슬림 재방문 바 · 실측 발견 배너 · 개별 GenRank 링크 · 로딩/오류 상태 UI */
-.heroLead{margin-top:8px;max-width:760px;font-size:14.5px;line-height:1.55;color:#354d4f}
-.revisitBar{padding:10px 14px;margin-bottom:14px;background:#ffffff}
-.revisitGroup{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.revisitBtn{min-height:38px;padding:6px 12px;border-radius:10px;border:1px solid #cbd7d4;background:#f7faf9;color:#173533;font-size:13px;font-weight:670;justify-content:flex-start;text-align:left}
-.revisitBtn:hover:not(:disabled){border-color:var(--green);background:#eef8f3;color:#005d4b}
-.revisitBtn.primary{background:#e6f4ee;border-color:#9fcbb9;color:#0e4c3f}
-.revisitBtn.primary b{color:#005c4b}
-.revisitBtn.checked{background:var(--dark);border-color:var(--dark);color:#ffffff}
-.revisitBtn.checked:hover:not(:disabled){background:#164b45;color:#ffffff}
+/* 에디토리얼 히어로 스트립 · 품절 영향 리허설 결과 · 질문 페이지 · 640px/390px 모바일 규칙 */
+.heroLead{margin-top:8px;max-width:740px;font-size:14.5px;line-height:1.56;color:#354d4f}
+.revisitStrip{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.stripBtn{min-height:36px;padding:5px 12px;border-radius:999px;border:1px solid #cbd7d4;background:#ffffff;color:#173533;font-size:13px;font-weight:660}
+.stripBtn:hover:not(:disabled){border-color:var(--green);background:#eef8f3;color:#005d4b}
+.stripBtn.primary{background:#e6f4ee;border-color:#9fcbb9;color:#0e4c3f}
+.stripBtn.checked{background:var(--dark);border-color:var(--dark);color:#ffffff}
+.stripBtn.checked:hover:not(:disabled){background:#164b45;color:#ffffff}
 
-.insightBanner{padding:16px 20px;margin-bottom:16px;background:linear-gradient(180deg,#ffffff 0%,#f6fbf9 100%);border-color:#b9d7ca}
-.insightHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.rehearsalOutcome{padding:18px 22px;margin-bottom:18px;background:linear-gradient(180deg,#ffffff 0%,#f7fbf9 100%);border-color:#bfd9cd}
+.outcomeTop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .insightTitleRow{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-.insightTitleRow h2{font-size:17px;letter-spacing:-.03em}
-.insightLinks{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.insightTitleRow h2{font-size:17.5px;letter-spacing:-.03em}
+.outcomeCounters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.outcomeCounters b{margin-left:3px}
 .factBadge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:#0e4f42;color:#ffffff;font-size:12px;font-weight:760;white-space:nowrap}
-.insightHeadline{margin-top:9px;font-size:15.5px;font-weight:760;color:var(--ink);line-height:1.48}
-.insightMeta{margin-top:5px;font-size:13.5px;color:#354e50;line-height:1.5}
-.insightBasis{display:block;margin-top:6px;font-size:12.5px;color:#4a6163}
+.outcomeHeadline{margin-top:10px;font-size:15.5px;font-weight:760;color:var(--ink);line-height:1.5}
+.outcomeQList{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.outcomeQItem{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px 12px;border-radius:10px;background:#ffffff;border:1px solid #e2ece9}
+.outcomeQLink{color:var(--ink);font-size:13.5px;font-weight:680;text-decoration:none}
+.outcomeQLink:hover{color:var(--green);text-decoration:underline}
+.outcomeQMeta{font-size:12px;color:#526568;white-space:nowrap}
+.insightBasis{display:block;margin-top:10px;font-size:12.5px;color:#4a6163}
 .insightBasis b{color:#123d37}
 
 .seasonFocusLinks{display:inline-flex;align-items:center;gap:14px;flex-wrap:wrap;margin-left:auto}
@@ -275,6 +278,11 @@ dialog input::file-selector-button{margin-right:12px;font-weight:650;color:var(-
 .productCell{display:flex;flex-direction:column;gap:5px}
 .productSourceLink{font-size:12px;color:#00604e;text-align:right;padding:2px 4px;text-decoration:none}
 .productSourceLink:hover{text-decoration:underline}
+
+.qResponseRow{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:#fafcfb}
+.qEntityChips{display:flex;flex-wrap:wrap;gap:7px;flex:1;justify-content:flex-end}
+.qMatchGroup{margin-top:14px;display:grid;gap:10px}
+.qMatchLabel{color:#a7f3d0;font-weight:760;font-size:12.5px}
 
 .impactTitleWrap{display:grid;gap:6px}
 .simBadge{display:inline-flex;align-items:center;width:max-content;padding:3px 9px;border-radius:999px;background:rgba(255,185,151,.18);border:1px solid rgba(255,185,151,.45);color:#ffd2ba;font-size:11.5px;font-weight:760}
@@ -290,15 +298,19 @@ dialog input::file-selector-button{margin-right:12px;font-weight:650;color:var(-
 .inlineError p{color:#992c1c;font-size:13px;font-weight:620}
 .inlineError .btn{width:max-content}
 
-@media(max-width:720px){
+@media(max-width:640px){
+  .wrap{width:93%}
   .heroLead{font-size:13.5px;line-height:1.5}
-  .revisitBar{padding:10px 12px}
-  .revisitGroup{flex-direction:column;align-items:stretch}
-  .revisitBtn{width:100%;min-height:44px;font-size:13.5px}
-  .insightBanner{padding:14px 14px}
+  .revisitStrip{gap:7px}
+  .stripBtn{min-height:44px;padding:8px 13px;font-size:13px;flex:1 1 auto;justify-content:center}
+  .rehearsalOutcome{padding:14px 13px}
   .insightTitleRow h2{font-size:16px}
-  .insightHeadline{font-size:14.5px}
+  .outcomeHeadline{font-size:14.5px}
+  .outcomeQItem{grid-template-columns:auto minmax(0,1fr);gap:6px 8px;padding:10px}
+  .outcomeQMeta{grid-column:1 / 2}
+  .outcomeQItem .cardSource{justify-self:end}
   .seasonFocusLinks{margin-left:0}
   .productSourceLink{font-size:11.5px}
+  .qEntityChips{justify-content:flex-start}
   .hero .btn,.suggest .btn,.outline,.competition form .btn{min-height:44px}
 }

@@ -1,10 +1,10 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {ArrowRight, BellRing, CalendarDays, Check, ChevronDown, CircleHelp, Download, ExternalLink, FolderOpen, Info, Link2, ListOrdered, RefreshCw, Save, Sparkles, Trash2, Undo2, Upload, X} from "lucide-react";
+import {ArrowRight, BellRing, CalendarDays, Check, ChevronDown, CircleHelp, Download, ExternalLink, FolderOpen, Info, Link2, ListOrdered, RefreshCw, Save, Trash2, Undo2, Upload, X} from "lucide-react";
 import {aliasTerms,normal,type Product,type Reading} from "../lib/shop";
 import {brandSlugs,brandURL,catalog,departments,seasons,sourceURL} from "../lib/catalog";
 import {download,maxBytes,parseStock,stockCSV} from "../lib/csv";
-import {analyzeReading} from "../lib/insights";
+import {analyzeOutageQuestions} from "../lib/insights";
 import {applyShareQuery,correctDept,delta,encodeShareQuery,exportGuide,guide,nameOf,startBoard,swap,validate,type Board,type Guide} from "../lib/planner";
 import {Art,Channel,Logo} from "./visuals";
 import {Competition} from "./competition";
@@ -52,7 +52,7 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  const storage="genrank.v2."+dept;
  const recheckKey="genrank.recheck."+dept;
  const g=useMemo(()=>guide(b,data,dept),[b,data,dept]);
- const insights=useMemo(()=>analyzeReading(data),[data]);
+ const outage=useMemo(()=>analyzeOutageQuestions(g,data),[g,data]);
  const {season,ordinary,current,loss,after}=g;
  const deptName=departments.find(d=>d.key===dept)!.title;
  const live=data.mode==="live";
@@ -169,8 +169,30 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
     <span className={live?"tag liveTag":"tag"}>{live?"API 실측":"체험용 예시"}</span>
     {data.week} 시작 주 · <a href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ↗</a>
    </div>
-   <h1>이번 달 진열 순서 기획 가이드</h1>
-   <p className="heroLead">자사몰·스마트스토어 MD가 다음 달 시즌 행사 2주 전 밤 — 주력 상품 재고가 바닥났다는 알림을 보고 당장 뭘 맨 앞에 올릴지 3분 안에 정할 때 쓰는 품절 리허설입니다.</p>
+   <h1>행사 D-14 품절 리허설</h1>
+   <p className="heroLead">자사몰·스마트스토어 MD가 다음 달 시즌 행사 2주 전 밤 — 주력 상품 재고가 바닥났을 때, 어떤 교체 조합이 실제 AI 추천 질문을 지켜내는지 3분 안에 미리 돌려보는 시뮬레이터입니다.</p>
+   <div className="revisitStrip" aria-label="저장·재점검·공유 빠른 실행">
+    {drafts.length>0?(
+     <button className="stripBtn primary" onClick={()=>show("drafts")}>
+      <FolderOpen size={14}/>임시저장 {drafts.length}건 이어서 보기
+     </button>
+    ):(
+     <button className="stripBtn primary" onClick={()=>show("save")}>
+      <Save size={14}/>내 진열안 저장해 두기
+     </button>
+    )}
+    <button className={recheck?"stripBtn checked":"stripBtn"} aria-pressed={!!recheck} onClick={toggleRecheck}>
+     <BellRing size={14}/>
+     {recheck
+      ? recheck.week!==data.week
+       ? `새 주차(${data.week}) 갱신됨`
+       : `${recheck.nextDate} 재점검 예약됨`
+      : `다음 달 1일(${nextMonthFirstLabel()}) 재점검`}
+    </button>
+    <button className="stripBtn" onClick={()=>void copyShareLink()}>
+     <Link2 size={14}/>{copied?"링크 복사됨 ✓":"결과 링크 공유"}
+    </button>
+   </div>
   </div>
   <div className="actions">
    <button className="btn" onClick={()=>show("upload")}><Upload size={16}/>재고 CSV 업로드</button>
@@ -178,92 +200,71 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
   </div>
  </div>
 
- {/* 1줄 슬림 재방문·공유 액션 바 */}
- <section className="revisitBar paper" aria-label="내 진열안 이어보기 및 공유">
-  <div className="revisitGroup">
-   {drafts.length>0?(
-    <button className="revisitBtn primary" onClick={()=>show("drafts")}>
-     <FolderOpen size={15}/>
-     <span>임시저장 진열안 <b>{drafts.length}건</b> 이어서 보기</span>
-    </button>
-   ):(
-    <button className="revisitBtn primary" onClick={()=>show("save")}>
-     <Save size={15}/>
-     <span>내 진열안 저장하고 다음 주 다시 비교</span>
-    </button>
-   )}
-   <button className={recheck?"revisitBtn checked":"revisitBtn"} aria-pressed={!!recheck} onClick={toggleRecheck}>
-    <BellRing size={15}/>
-    <span>
-     {recheck
-      ? recheck.week!==data.week
-       ? `새 주차(${data.week}) 갱신됨 · 기준일과 비교`
-       : `다음 달 1일(${recheck.nextDate}) 재점검 예약됨`
-      : `다음 달 1일(${nextMonthFirstLabel()}) 재점검 체크`}
-    </span>
-   </button>
-   <button className="revisitBtn" onClick={()=>void copyShareLink()}>
-    <Link2 size={15}/>
-    <span>{copied?"결과 링크 복사됨 ✓":"현재 진열 결과 링크 복사"}</span>
-   </button>
-  </div>
- </section>
-
- {/* 실측 데이터에서 찾은 놀라운 핵심 발견 1줄 + 직접 GenRank 근거 링크 */}
- <section className="insightBanner paper" id="insights" aria-label="실측 데이터에서 찾은 핵심 발견">
-  <div className="insightHead">
-   <div className="insightTitleRow">
-    <span className="factBadge"><Sparkles size={13}/>{live?"GenRank 실측 사실 · 근거":"체험 예시 사실"}</span>
-    <h2>실측 데이터에서 찾은 핵심 발견</h2>
-   </div>
-   <div className="insightLinks">
-    {insights.primaryBrand?.slug&&(
-     <a className="cardSource" href={brandURL(insights.primaryBrand.slug)} target="_blank" rel="noreferrer">
-      {insights.primaryBrand.brand} 원문 ↗
-     </a>
-    )}
-    {insights.secondaryBrand?.slug&&(
-     <a className="cardSource" href={brandURL(insights.secondaryBrand.slug)} target="_blank" rel="noreferrer">
-      {insights.secondaryBrand.brand} 원문 ↗
-     </a>
-    )}
-    <a className="cardSource" href={sourceURL(dept)} target="_blank" rel="noreferrer">
-     카테고리 원문 ↗
-    </a>
-   </div>
-  </div>
-  <p className="insightHeadline">{insights.headline}</p>
-  <p className="insightMeta">
-   {insights.subfact}{" "}
-   {insights.missedQuestion?.slug&&(
-    <a href={"https://www.genrank.com/ko-kr/q/"+encodeURIComponent(insights.missedQuestion.slug)} target="_blank" rel="noreferrer">
-     해당 GenRank 질문 보기 ↗
-    </a>
-   )}
-  </p>
-  <small className="insightBasis">{insights.basisLine} · 아래 진열판 증감률(%)은 <b>품절 시뮬레이션(가정)</b>입니다.</small>
- </section>
-
  {/* 안정성 상태 UI: 느린 응답 / 429·네트워크 오류 / 빈 응답 */}
  {reloading&&(
-  <div role="status" className="loadingBar paper">
+  <div role="status" aria-live="polite" className="loadingBar paper">
    <span className="skeletonBar"/>
-   <span>GenRank 최신 실측 데이터를 다시 불러오는 중입니다…</span>
+   <span>GenRank 최신 실측 데이터를 불러오는 중입니다. 응답이 지연되고 있습니다…</span>
   </div>
  )}
  {data.mode==="fallback"&&(
   <div role="alert" className="error retryBar">
-   <span>GenRank API 연결이 지연(429·네트워크 오류)되어 체험용 예시로 전환했습니다. 잠시 뒤 다시 시도해 주세요.</span>
+   <span>GenRank API 요청이 지연(429 한도 초과 또는 네트워크 오류)되어 체험용 예시로 전환했습니다. 잠시 뒤 다시 시도해 주세요.</span>
    <button className="btn miniBtn" onClick={retryLive}><RefreshCw size={14}/>실측 다시 불러오기</button>
   </div>
  )}
- {!data.answers.length&&(
+ {data.answers.length===0&&(
   <div role="status" className="error retryBar">
-   <span>이번 주 유효한 AI 응답이 비어 있습니다. 분류를 바꾸거나 잠시 뒤 다시 확인해 주세요.</span>
+   <span>이번 주 유효한 AI 질문 응답이 비어 있습니다(0건). 분류를 바꾸거나 잠시 뒤 다시 확인해 주세요.</span>
    <button className="btn miniBtn" onClick={retryLive}><RefreshCw size={14}/>새로고침</button>
   </div>
  )}
  {warning&&<p className="error" role="alert">{warning}</p>}
+
+ {/* 주인공 섹션: 품절 영향 리허설 결과 (Before -> After 실제 질문 기반) */}
+ <section className="rehearsalOutcome paper" id="outcome" aria-label="품절 영향 리허설 결과">
+  <div className="outcomeTop">
+   <div className="insightTitleRow">
+    <span className="factBadge">{live?"GenRank 실측 질문 리허설":"체험 질문 리허설"}</span>
+    <h2>품절 영향 리허설 결과 (Before → After)</h2>
+   </div>
+   <div className="outcomeCounters" aria-live="polite">
+    <span className={outage.brokenQuestionCount>0?"tag amber":"tag"}>
+     사라지는 질문 <b>{outage.brokenQuestionCount}개</b>
+    </span>
+    <span className="tag">
+     교체로 지켜지는 질문 <b>{outage.savedQuestionCount}개</b>
+    </span>
+    <a className="cardSource" href={sourceURL(dept)} target="_blank" rel="noreferrer">GenRank 분류 원문 ↗</a>
+   </div>
+  </div>
+  <p className="outcomeHeadline">{outage.headline}</p>
+  {outage.items.length>0&&(
+   <ul className="outcomeQList">
+    {outage.items.slice(0,4).map(item=>(
+     <li className="outcomeQItem" key={item.slug||item.question}>
+      <span className={item.saved?"tag":"tag amber"}>
+       {outage.brokenQuestionCount===0?"노출 유지":item.saved?"교체로 지킴 ✓":"빈자리 주의"}
+      </span>
+      {item.slug?(
+       <a className="outcomeQLink" href={"/question/"+encodeURIComponent(item.slug)+"?dept="+dept}>
+        “{item.question}”
+       </a>
+      ):(
+       <span className="outcomeQLink">“{item.question}”</span>
+      )}
+      <span className="outcomeQMeta">
+       {item.lostAnswers>0?`영향 답변 ${item.lostAnswers}건`:`관련 답변 ${item.savedAnswers}건`}
+      </span>
+      <a className="cardSource" href={item.genrankSlug?"https://www.genrank.com/ko-kr/q/"+encodeURIComponent(item.genrankSlug):sourceURL(dept)} target="_blank" rel="noreferrer">
+       GenRank ↗
+      </a>
+     </li>
+    ))}
+   </ul>
+  )}
+  <small className="insightBasis">{outage.basisLine} · 위 질문 목록은 <b>실측 응답 근거</b>이며, 아래 유입 지수(%)는 <b>품절 시뮬레이션(가정)</b>입니다.</small>
+ </section>
 
  {/* 2027 마케팅 달력 */}
  <section className="calendar paper" aria-label="2027년 마케팅 달력">
@@ -280,16 +281,16 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  </div></div>
  </section>
 
- {/* 핵심 단일 흐름: 행사 D-14 품절 리허설 워크스페이스 */}
+ {/* 핵심 2단 워크스페이스: 품절 토글 -> 대체 시뮬레이션 */}
  <div className="workspace" id="board">
  <section className="paper shelf">
- <div className="line sectionHead"><div><h2>행사 D-14 품절 리허설 진열판</h2><p>{b.file||"샘플 재고"} · 진열 {b.order.length}개 <button className="link" onClick={()=>show("reserve")}>대체 재고 {g.reserves.length}개 보기</button></p></div>
+ <div className="line sectionHead"><div><h2>우리 가게 진열판</h2><p>{b.file||"샘플 재고"} · 진열 {b.order.length}개 <button className="link" onClick={()=>show("reserve")}>대체 재고 {g.reserves.length}개 보기</button></p></div>
  <div className="tools"><button disabled={!history.length} onClick={undo}><Undo2 size={16}/>되돌리기</button>
  <button onClick={()=>edit({...startBoard(dept,b.month),event:b.event},"샘플 재고로 돌아왔습니다.")}>초기화</button></div></div>
  <div className="suggest"><ListOrdered size={22}/><div><b>{g.recommended[0].priority?nameOf(g.recommended[0].p)+"부터 진열하세요":"진열 순서를 정할 자료가 부족해요"}</b>
  <p>{g.changed?"추천 배치 시 평소 대비 "+delta(g.sortedScore,ordinary)+" 예상":"현재 순서를 유지하세요"}<span className="assume"> · [시뮬레이션 가정] {g.focus} 수요 +{b.boost}%</span></p></div>
  <button className="btn solid" disabled={!g.changed} onClick={()=>edit({...b,order:g.newOrder},"추천 순서대로 배치했습니다.")}>{g.changed?"이 순서대로 바로 배치":"추천 순서 적용 중"}<Check size={15}/></button></div>
- <div className="notice" role="status">{msg||"상품을 눌러 품절 상황을 시험하세요. 여러 개를 고를 수 있습니다."}</div>
+ <div className="notice" role="status">{msg||"상품을 눌러 품절 상황을 시험하세요. 위 Before → After 질문 변화가 바로 갱신됩니다."}</div>
  <div className="pickArea"><a className="quick" href="#impact" aria-label="평소 대비 예상치와 대체 상품 보기"><span>평소 대비 예상 지수 <ArrowRight size={14}/></span>{kpis.map(([title,n])=><span key={title}>{title}<b>{delta(n,ordinary)}</b></span>)}</a>
  <ol className="products">{g.rows.map(({p,i,share})=>{
  const chosen=b.out.includes(p.sku),place=g.newOrder.indexOf(p.sku)+1;
@@ -337,7 +338,7 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  {popup==="upload"&&<><p>{deptName} 전용 · UTF-8 CSV, 최대 1MB, 2~500행입니다. 진열 Y와 대체 후보 N에 각각 재고가 필요합니다. 파일은 이 브라우저에만 저장됩니다.</p>
  <button className="link" onClick={()=>download("샘플.csv",stockCSV(sample))}>샘플 CSV 다운로드</button>
  <input type="file" aria-label="재고 파일" accept=".csv" onChange={e=>{void upload(e.target.files?.[0]);e.target.value=""}}/></>}
- {popup==="help"&&<><p>1. 월, 행사와 상품 분류를 고른 뒤 샘플로 시작하거나 재고 CSV를 올리세요.</p><p>2. 추천 순서대로 배치한 뒤 품절될 상품을 누르세요. 선택 전에는 첫 상품을 예로 듭니다.</p><p>3. 대체 상품과 예상치를 살펴보고 교체하세요. 되돌리기로 이전 상태를 비교할 수 있습니다.</p><p>4. 임시저장한 안은 같은 브라우저·분류의 저장함에서 여세요. 재고 자료는 공용 기기에 남기지 마세요.</p></>}
+ {popup==="help"&&<><p>1. 월, 행사와 상품 분류를 고른 뒤 샘플로 시작하거나 재고 CSV를 올리세요.</p><p>2. 추천 순서대로 배치한 뒤 품절될 상품을 누르세요. 상단 Before → After에 사라지는 질문과 지켜지는 질문이 바로 계산됩니다.</p><p>3. 대체 상품과 예상치를 살펴보고 교체하세요. 되돌리기로 이전 상태를 비교할 수 있습니다.</p><p>4. 임시저장한 안은 같은 브라우저·분류의 저장함에서 열거나 결과 링크로 공유할 수 있습니다.</p></>}
  {popup==="calc"&&<><p>{data.week} 시작 주 · {live?"GenRank API 실측":"체험용 가상 응답"} · {deptName}</p>
  <p>처음 불러온 순서에서 계절 효과를 뺀 가게 점수를 100으로 놓습니다. 각 지수는 해당 점수를 평소 점수로 나눠 100을 곱한 값입니다. 막대 옆은 평소 대비 증감률이고, ‘지금과 비교하면’은 현재 진열 대비 증감률입니다. 비교 기준이 0이면 증감률을 표시하지 않습니다.</p>
  <p>질문과 AI가 같은 답변은 한 번 셉니다. 제품이나 브랜드가 나온 답변마다 1점에 1 ÷ (분류 순위 + 1)을 더합니다. 순위가 없으면 1점입니다.</p>
@@ -354,7 +355,7 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  <button aria-label={d.title+" 삭제"} onClick={()=>asked!==d.id?ask(d.id):save(drafts.filter(item=>item.id!==d.id))}>{asked===d.id?"삭제 확인":<Trash2 size={17}/>}</button></div>)}</>}
  {popup==="reserve"&&b.items.filter(p=>!b.order.includes(p.sku)).map(p=><p key={p.sku}>{nameOf(p)} · {b.out.includes(p.sku)?"가상 품절":p.stock+"개"} · {cash(p.price)} · <a href={genrankLinkForProduct(p,data,dept)} target="_blank" rel="noreferrer">GenRank ↗</a></p>)}
  {popup==="questions"&&<><p>{g.gaps.length?g.gaps.length+"건의 답변이 빠집니다.":"빠지는 답변이 없습니다."}</p>
- {g.gaps.map(i=><div className="question" key={i}><Channel name={data.answers[i].model}/><p><a target="_blank" rel="noreferrer" href={data.answers[i].slug?"https://www.genrank.com/ko-kr/q/"+encodeURIComponent(data.answers[i].slug):sourceURL(dept)}>{data.answers[i].question} ↗</a></p><span className={after.answers.has(i)?"tag":"tag amber"}>{after.answers.has(i)?"교체 후 다시 포함":"빈자리 남음"}</span></div>)}</>}
+ {g.gaps.map(i=>{const ans=data.answers[i];return <div className="question" key={i}><Channel name={ans.model}/><p>{ans.slug?<a href={"/question/"+encodeURIComponent(ans.slug)+"?dept="+dept}>{ans.question}</a>:ans.question} · <a target="_blank" rel="noreferrer" href={ans.slug?"https://www.genrank.com/ko-kr/q/"+encodeURIComponent(ans.slug):sourceURL(dept)}>GenRank ↗</a></p><span className={after.answers.has(i)?"tag":"tag amber"}>{after.answers.has(i)?"교체 후 다시 포함":"빈자리 남음"}</span></div>})}</>}
  {error&&<p role="alert" className="error">{error}</p>}
  </dialog></>
 }
