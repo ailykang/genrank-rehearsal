@@ -1,22 +1,33 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, Download, FolderOpen, Info, ListOrdered, PackageOpen, Save, Trash2, Undo2, Upload, X, RefreshCw} from "lucide-react";
+import {ArrowRight, BellRing, CalendarDays, Check, ChevronDown, CircleHelp, Download, FolderOpen, Info, Link2, ListOrdered, RefreshCw, Save, Sparkles, Trash2, Undo2, Upload, X} from "lucide-react";
 import {type Reading} from "../lib/shop";
 import {catalog,departments,seasons,sourceURL} from "../lib/catalog";
 import {download,maxBytes,parseStock,stockCSV} from "../lib/csv";
-import {correctDept,delta,exportGuide,guide,nameOf,startBoard,swap,validate,type Board,type Guide} from "../lib/planner";
+import {analyzeReading} from "../lib/insights";
+import {applyShareQuery,correctDept,delta,encodeShareQuery,exportGuide,guide,nameOf,startBoard,swap,validate,type Board,type Guide} from "../lib/planner";
 import {Art,Channel,Logo} from "./visuals";
 import {Competition} from "./competition";
 
 type Draft={id:string;title:string;time:string;board:Board};
+type RecheckNote={savedAt:string;week:string;nextDate:string;month:number;scoreLabel:string};
 const titles={upload:"재고 CSV 업로드",save:"진열안 임시저장",drafts:"저장한 진열안",help:"사용 가이드",calc:"예상치는 어떻게 계산하나요?",reserve:"대체 재고",questions:"품절되면 빠지는 손님 질문"};
 type Popup=keyof typeof titles;
 const cash=(n:number)=>n.toLocaleString("ko-KR")+"원";
+
+function nextMonthFirstLabel(){
+  const now=new Date();
+  const next=new Date(now.getFullYear(),now.getMonth()+1,1);
+  return `${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,"0")}-01`;
+}
+
 export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  const [b,setBoard]=useState(()=>startBoard(dept));
  const [history,stack]=useState<Board[]>([]);
  const [ready,activate]=useState(false);
  const [drafts,list]=useState<Draft[]>([]);
+ const [recheck,setRecheck]=useState<RecheckNote|null>(null);
+ const [copied,setCopied]=useState(false);
  const [popup,open]=useState<Popup|null>(null);
  const [msg,tell]=useState("");
  const [warning,alertUser]=useState("");
@@ -25,28 +36,37 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  const [asked,ask]=useState("");
  const dialog=useRef<HTMLDialogElement>(null);
  const storage="genrank.v2."+dept;
+ const recheckKey="genrank.recheck."+dept;
  const g=useMemo(()=>guide(b,data,dept),[b,data,dept]);
+ const insights=useMemo(()=>analyzeReading(data),[data]);
  const {season,ordinary,current,loss,after}=g;
  const deptName=departments.find(d=>d.key===dept)!.title;
  const live=data.mode==="live";
  const picked=g.rows.filter(r=>r.active);
  const sample=catalog(dept).stock;
- 
+
  const max=Math.max(current.total,loss.total,after.total,ordinary,1);
  useEffect(()=>{
   try{
    const auto=localStorage.getItem(storage);
-   const params=new URLSearchParams(location.search);
-   const month=Number(params.get("month"));
    const initial=auto?validate(JSON.parse(auto),dept):startBoard(dept);
-   if(seasons[month-1])window.history.replaceState(null,"",location.pathname);
-   setBoard(seasons[month-1]?{...initial,month,event:params.get("event")==="1"}:initial);
+   const restored=applyShareQuery(initial,location.search,dept);
+   if(restored.shared){
+    window.history.replaceState(null,"",location.pathname);
+    tell("공유 링크의 진열 조건을 불러왔습니다.");
+   }
+   setBoard(restored.board);
    const saved:Draft[]=JSON.parse(localStorage.getItem(storage+".drafts")??"[]");
    list(saved.map(d=>{if(typeof d.title!=="string"||typeof d.time!=="string"||typeof d.id!=="string")throw Error();
     return {...d,board:validate(d.board,dept)}}));
+   const noteRaw=localStorage.getItem(recheckKey);
+   if(noteRaw){
+    const parsed=JSON.parse(noteRaw) as RecheckNote;
+    if(parsed&&typeof parsed.nextDate==="string"&&typeof parsed.week==="string")setRecheck(parsed);
+   }
   }catch{alertUser("일부 저장 내용을 열지 못했습니다. 이 창에서는 CSV로 보관해 주세요.");return}
   activate(true);
- },[dept,storage]);
+ },[dept,storage,recheckKey]);
  useEffect(()=>{
   if(!ready)return;
   try{localStorage.setItem(storage,JSON.stringify(b));alertUser("")}
@@ -67,6 +87,41 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
    try{localStorage.setItem(storage+".drafts",JSON.stringify(next));list(next);return true}
    catch{warn("저장 공간이 부족합니다. CSV로 보관해 주세요.");return false}
  }
+ function toggleRecheck(){
+   if(!ready)return;
+   try{
+    if(recheck){
+      localStorage.removeItem(recheckKey);
+      setRecheck(null);
+      tell("다음 달 재점검 기준일을 해제했습니다.");
+    }else{
+      const next:RecheckNote={
+        savedAt:new Date().toLocaleDateString("ko-KR"),
+        week:data.week,
+        nextDate:nextMonthFirstLabel(),
+        month:b.month,
+        scoreLabel:delta(current.total,ordinary),
+      };
+      localStorage.setItem(recheckKey,JSON.stringify(next));
+      setRecheck(next);
+      tell(`다음 달 1일(${next.nextDate}) 재점검 기준을 이 브라우저에 저장했습니다.`);
+    }
+   }catch{alertUser("재점검 기준일을 저장하지 못했습니다.")}
+ }
+ async function copyShareLink(){
+   const url=location.origin+location.pathname+encodeShareQuery(b);
+   try{
+    if(navigator.clipboard?.writeText){
+      await navigator.clipboard.writeText(url);
+    }
+    setCopied(true);
+    tell("현재 월·품절·진열 순서가 담긴 공유 링크를 복사했습니다.");
+    setTimeout(()=>setCopied(false),2400);
+   }catch{
+    window.history.replaceState(null,"",location.pathname+encodeShareQuery(b));
+    tell("주소창 URL에 현재 진열 조건을 반영했습니다. 그대로 복사해 공유하세요.");
+   }
+ }
  async function upload(f?:File){
   if(!f)return;
   try{
@@ -85,16 +140,74 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  const downloadPlan=()=>download("2027-"+b.month+"월-진열안.csv",exportGuide(b,g,data));
  const kpis=[["현재 진열",current.total],["품절되면",loss.total],["교체하면",after.total]] as const;
  return <>
- <header><div className="wrap nav"><Logo/><nav><a href="#board">진열판</a><a href="#competitors">경쟁 브랜드</a></nav>
+ <header><div className="wrap nav"><Logo/><nav><a href="#insights">실측 발견</a><a href="#board">진열판</a><a href="#ai-map">6개 AI 비교</a><a href="#competitors">경쟁 브랜드</a></nav>
  <div className="tools"><button onClick={()=>show("help")} aria-label="사용 가이드"><CircleHelp size={19}/></button>
  <button onClick={()=>show("drafts")}><FolderOpen size={18}/>저장함 {drafts.length}</button>
  <button className="btn" onClick={()=>show("save")}><Save size={16}/>임시저장</button></div></div></header>
  <main className="wrap">
- <div className="hero line"><div><div className="eyebrow"><span className="tag">{live?"API 실측":"체험용 예시"}</span>{data.week} 시작 주 · <a href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ↗</a></div>
- <h1>이번 달 진열 순서 기획 가이드</h1></div>
+ <div className="hero line"><div><div className="eyebrow"><span className={live?"tag liveTag":"tag"}>{live?"API 실측":"체험용 예시"}</span>{data.week} 시작 주 · <a href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ↗</a></div>
+ <h1>이번 달 진열 순서 기획 가이드</h1>
+ <p className="heroLead">자사몰·스마트스토어 MD가 다음 달 시즌 행사 2주 전 밤 — 주력 상품 재고가 바닥났다는 알림을 보고 당장 뭘 맨 앞에 올릴지 3분 안에 정할 때 쓰는 품절 리허설입니다.</p></div>
  <div className="actions"><button className="btn" onClick={()=>show("upload")}><Upload size={16}/>재고 CSV 업로드</button><button className="btn solid" onClick={downloadPlan}><Download size={17}/>진열안 CSV</button></div></div>
- {data.mode==="fallback"&&<p role="alert" className="error">GenRank 연결이 지연돼 가상 응답과 순위를 보여드립니다.</p>}
+
+ {/* 첫 화면 재방문·공유 액션 바 (스크롤 전 즉시 노출) */}
+ <section className="revisitBar paper" aria-label="내 진열안 이어보기 및 재점검">
+  <div className="revisitGroup">
+   {drafts.length>0?(
+    <button className="revisitBtn primary" onClick={()=>show("drafts")}>
+     <FolderOpen size={16}/>
+     <span>임시저장된 내 진열안 <b>{drafts.length}건</b> 이어서 보기</span>
+    </button>
+   ):(
+    <button className="revisitBtn primary" onClick={()=>show("save")}>
+     <Save size={16}/>
+     <span>내 진열안 저장해 두고 다음 주 다시 비교하기</span>
+    </button>
+   )}
+   <button className={recheck?"revisitBtn checked":"revisitBtn"} aria-pressed={!!recheck} onClick={toggleRecheck}>
+    <BellRing size={16}/>
+    <span>
+     {recheck
+      ? recheck.week!==data.week
+       ? `새 주차(${data.week}) 갱신됨 · 이전(${recheck.week})과 비교`
+       : `다음 달 1일(${recheck.nextDate}) 재점검 예약됨 · 기준 ${recheck.scoreLabel}`
+      : `다음 달 1일(${nextMonthFirstLabel()}) 재점검 기준일 저장`}
+    </span>
+   </button>
+   <button className="revisitBtn" onClick={()=>void copyShareLink()}>
+    <Link2 size={16}/>
+    <span>{copied?"공유 링크 복사됨 ✓":"현재 진열 조건 링크 공유"}</span>
+   </button>
+  </div>
+ </section>
+
+ {/* 실측 데이터에서 찾은 핵심 발견 배너 (가정 수치와 완전 분리된 근거) */}
+ <section className="insightBanner paper" id="insights" aria-label="실측 데이터에서 찾은 핵심 발견">
+  <div className="insightHead">
+   <div className="insightTitleRow">
+    <span className="factBadge"><Sparkles size={14}/>{live?"GenRank 실측 사실 · 근거":"체험 예시 기반 사실"}</span>
+    <h2>실측 데이터에서 찾은 핵심 발견</h2>
+   </div>
+   <a className="cardSource" href={sourceURL(dept)} target="_blank" rel="noreferrer">원본 출처: GenRank.com ({data.week}) ↗</a>
+  </div>
+  <p className="insightHeadline">{insights.headline}</p>
+  <p className="insightMeta">{insights.detail} · 아래 진열판의 증감률(%)은 <strong>품절 시뮬레이션(가정)</strong>이며, 이 배너와 6개 AI 분화 맵은 <strong>{live?"실측 원데이터 사실":"예시 원데이터 사실"}</strong>입니다.</p>
+ </section>
+
+ {data.mode==="fallback"&&(
+  <div role="alert" className="error retryBar">
+   <span>GenRank API 연결이 일시 지연(429·네트워크)되어 체험용 가상 응답으로 전환했습니다. 잠시 뒤 다시 불러올 수 있습니다.</span>
+   <button className="btn miniBtn" onClick={()=>location.reload()}><RefreshCw size={14}/>실측 다시 불러오기</button>
+  </div>
+ )}
+ {!data.answers.length&&(
+  <div role="status" className="error retryBar">
+   <span>이번 주 유효한 AI 응답이 비어 있습니다. 잠시 뒤 다시 확인해 주세요.</span>
+   <button className="btn miniBtn" onClick={()=>location.reload()}><RefreshCw size={14}/>새로고침</button>
+  </div>
+ )}
  {warning&&<p className="error" role="alert">{warning}</p>}
+
  <section className="calendar paper" aria-label="2027년 마케팅 달력">
  <div className="monthline"><b><CalendarDays size={19}/>2027년</b><div className="months">{seasons.map(s=><button aria-pressed={s.month===b.month} key={s.month} onClick={()=>edit({...b,month:s.month,event:false})}>{s.month}월</button>)}</div></div>
  <div className="season"><div className="dateArt" aria-hidden="true"><i/>{String(b.month).padStart(2,"0")}</div><div className="seasonText"><div className="occasions" role="group" aria-label="이달의 행사">
@@ -105,13 +218,14 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  {g.featured.length?<strong>{[...new Set(g.featured.map(p=>p.brand))].slice(0,3).join(" · ")}</strong>:<span>AI 답변에 나온 재고가 없어요.</span>}
  <a href={"/category/"+g.theme.key}>{g.theme.title} 쪽도 보기 <ArrowRight size={14}/></a></div>
  </section>
+
  <div className="workspace" id="board">
  <section className="paper shelf">
  <div className="line sectionHead"><div><h2>우리 가게 진열판</h2><p>{b.file||"샘플 재고"} · 진열 {b.order.length}개 <button className="link" onClick={()=>show("reserve")}>대체 재고 {g.reserves.length}개 보기</button></p></div>
  <div className="tools"><button disabled={!history.length} onClick={undo}><Undo2 size={16}/>되돌리기</button>
  <button onClick={()=>edit({...startBoard(dept,b.month),event:b.event},"샘플 재고로 돌아왔습니다.")}>초기화</button></div></div>
  <div className="suggest"><ListOrdered size={22}/><div><b>{g.recommended[0].priority?nameOf(g.recommended[0].p)+"부터 진열하세요":"진열 순서를 정할 자료가 부족해요"}</b>
- <p>{g.changed?"추천 배치 시 평소 대비 "+delta(g.sortedScore,ordinary)+" 예상":"현재 순서를 유지하세요"}<span className="assume"> · {g.focus} 수요 +{b.boost}% 가정</span></p></div>
+ <p>{g.changed?"추천 배치 시 평소 대비 "+delta(g.sortedScore,ordinary)+" 예상":"현재 순서를 유지하세요"}<span className="assume"> · [시뮬레이션 가정] {g.focus} 수요 +{b.boost}%</span></p></div>
  <button className="btn solid" disabled={!g.changed} onClick={()=>edit({...b,order:g.newOrder},"추천 순서대로 배치했습니다.")}>{g.changed?"이 순서대로 바로 배치":"추천 순서 적용 중"}<Check size={15}/></button></div>
  <div className="notice" role="status">{msg||"상품을 눌러 품절 상황을 시험하세요. 여러 개를 고를 수 있습니다."}</div>
  <div className="pickArea"><a className="quick" href="#impact" aria-label="평소 대비 예상치와 대체 상품 보기"><span>평소 대비 예상 지수 <ArrowRight size={14}/></span>{kpis.map(([title,n])=><span key={title}>{title}<b>{delta(n,ordinary)}</b></span>)}</a>
@@ -126,11 +240,11 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  <details className="order"><summary>추천 순서와 품절 시 다음 상품</summary>{g.recommended.map(({p,pick},i)=><p key={p.sku}>{i+1}. {nameOf(p)} → {pick?nameOf(pick):"빈자리 남음"}</p>)}</details>
  </section>
  <aside><section className="impact" id="impact">
- <div className="line"><h2>예상 AI 추천 유입 지수</h2><button aria-label="계산 방법" onClick={()=>show("calc")}><Info size={19}/></button></div>
+ <div className="line"><div className="impactTitleWrap"><span className="simBadge">품절 시뮬레이션 · 가정 수치</span><h2>예상 AI 추천 유입 지수</h2></div><button aria-label="계산 방법" onClick={()=>show("calc")}><Info size={19}/></button></div>
  <p>{g.preview?"첫 상품이 품절된다면":picked.length+"개 품절을 가정하면"} · 평소 진열을 100으로 계산</p>
  <div className="chart" aria-live="polite">{kpis.map(([label,n])=><div className="meter" key={label}><div className="line"><span>{label} <small className="indexValue">{ordinary>0?(n/ordinary*100).toFixed(1):"—"}</small></span><b>{delta(n,ordinary)}</b></div><div className="track"><i style={{width:n/max*100+"%"}}/></div></div>)}</div>
  <div className="vsNow">지금과 비교하면 <strong>품절 {delta(loss.total,current.total)} · 교체 {delta(after.total,current.total)}</strong></div>
- <div className="footnote">{live?"GenRank 실측 답변과 순위":"가상 AI 답변과 순위"}로 계산한 진열 비교용 수치예요. 실제 방문자 수나 가게를 언급한 횟수는 집계하지 않아요. <a className="sourceLight" href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ({data.week} 시작 주) ↗</a></div>
+ <div className="footnote">{live?"GenRank 실측 답변과 순위":"가상 AI 답변과 순위"}에 진열 가중치를 얹은 시뮬레이션 비교용 수치예요. 실제 방문자 수나 가게 언급 횟수는 집계하지 않아요. <a className="sourceLight" href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ({data.week} 시작 주) ↗</a></div>
  <label className="factor">{g.focus} 수요가 평소보다<select value={b.boost} onChange={e=>edit({...b,boost:Number(e.target.value)})}>{[0,10,20,30,50].map(n=><option key={n} value={n}>{n===0?"같다면":n+"% 늘면"}</option>)}</select></label>
  </section>
  <section className="paper swaps"><div className="line"><h2>품절되면 뭘 올릴까요?</h2><a className="cardSource" href={sourceURL(dept)} target="_blank" rel="noreferrer">GenRank.com ↗</a></div>
@@ -143,6 +257,56 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  </section>
  <section className="paper evidence"><h2>살펴본 AI 답변</h2><div className="chips">{Array.from(new Set(data.answers.map(a=>a.model))).map(n=><Channel key={n} name={n}/>)}</div>
  <p>{live?"유효한 답변":"가상 답변"} {data.answers.length}건 · {data.week} 시작 주 · <a href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ↗</a></p></section></aside></div>
+
+ {/* 6개 AI 교차 비교 분화 맵 (독창성 · 실측 근거) */}
+ {insights.matrix.length>0&&insights.models.length>0&&(
+  <section className="paper aiMatrixCard" id="ai-map" aria-label="6개 AI 추천 교차 비교 맵">
+   <div className="line sectionHead">
+    <div>
+     <div className="insightTitleRow">
+      <span className="factBadge">{live?"GenRank 실측 교차 집계":"체험 예시 교차 집계"}</span>
+      <h2>AI마다 먼저 밀어주는 브랜드가 다릅니다</h2>
+     </div>
+     <p className="matrixLead">{insights.divergenceHeadline}</p>
+    </div>
+    <a className="cardSource" href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ↗</a>
+   </div>
+   <div className="matrixScroll">
+    <table className="matrixTable">
+     <thead>
+      <tr>
+       <th scope="col">브랜드 (종합 순위)</th>
+       <th scope="col">언급 비율</th>
+       {insights.models.map(m=><th scope="col" key={m}>{m}</th>)}
+       <th scope="col">AI 편차</th>
+      </tr>
+     </thead>
+     <tbody>
+      {insights.matrix.map(row=>{
+       const split=row.activeModels.length>0&&row.missingModels.length>0;
+       return <tr key={row.brand}>
+        <th scope="row">
+         <span className="matrixRank">{row.rank}위</span>
+         {row.slug?<a href={"/brand/"+encodeURIComponent(row.slug)+"?dept="+dept}>{row.brand}</a>:<span>{row.brand}</span>}
+        </th>
+        <td className="matrixShare"><b>{row.sharePct}%</b> <small>({row.totalAnswers}건)</small></td>
+        {insights.models.map(m=>{
+         const cnt=row.byModel[m]??0;
+         return <td key={m} className={cnt>0?"cellHit":"cellMiss"}>{cnt>0?cnt+"건":"미언급"}</td>;
+        })}
+        <td>
+         <span className={split?"tag amber":"tag"}>
+          {split?`${row.activeModels.length}/${insights.models.length} AI 분화`:row.activeModels.length?`${insights.models.length}개 AI 공통`:"미집계"}
+         </span>
+        </td>
+       </tr>;
+      })}
+     </tbody>
+    </table>
+   </div>
+  </section>
+ )}
+
  <Competition data={data} dept={dept}/>
  <footer className="line"><span>{ready&&!warning?"이 브라우저에 자동 저장됩니다.":"진열안은 CSV로 보관할 수 있습니다."} 쇼핑몰 진열은 바뀌지 않습니다.</span><a href={sourceURL(dept)}>출처: GenRank.com ↗</a></footer>
  </main>

@@ -26,6 +26,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         type: "website",
         images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "품절 리허설 진열 순서 가이드" }],
       },
+      twitter: {
+        card: "summary_large_image",
+        title,
+        description,
+        images: ["/opengraph-image"],
+      },
     };
   }
   const dept = departments.find((d) => d.key === key);
@@ -44,6 +50,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       url: path,
       type: "website",
       images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "품절 리허설 진열 순서 가이드" }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ["/opengraph-image"],
     },
   };
 }

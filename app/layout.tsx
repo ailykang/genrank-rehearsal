@@ -8,10 +8,10 @@ const pretendard = localFont({
   display: "swap",
 });
 
-const siteUrl = (process.env.SITE_URL || "http://127.0.0.1:3217").replace(/\/+$/, "");
+const siteUrl = (process.env.SITE_URL || "https://rehearsal.exito-com.co.kr").replace(/\/+$/, "");
 const siteTitle = "품절 리허설 | 이번 달 진열 순서 기획 가이드";
 const siteDescription =
-  "기획전 품절 상황을 미리 시험하고, AI 추천 질문에 맞는 대체 재고 상품을 찾아 진열 변경안을 저장하세요.";
+  "자사몰·스마트스토어 MD가 시즌 행사 전 주력 상품 품절에 대비해 AI 추천 유입을 지키는 진열 순서·대체 재고·경쟁 출처를 3분 안에 시뮬레이션합니다.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -25,11 +25,13 @@ export const metadata: Metadata = {
     siteName: "품절 리허설",
     locale: "ko_KR",
     type: "website",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "품절 리허설 진열 순서 기획 가이드" }],
   },
   twitter: {
     card: "summary_large_image",
     title: siteTitle,
     description: siteDescription,
+    images: ["/opengraph-image"],
   },
 };
 

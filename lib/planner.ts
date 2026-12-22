@@ -111,6 +111,38 @@ export function swap(board:Board,row:Guide["rows"][number]):Board{
   if(!row.pick)return board;
   return {...board,order:board.order.map(s=>s===row.p.sku?row.pick!.sku:s),out:[...new Set([...board.out,row.p.sku])]};
 }
+export function encodeShareQuery(board:Board):string{
+  const p=new URLSearchParams();
+  p.set("month",String(board.month));
+  if(board.event)p.set("event","1");
+  if(board.boost!==20)p.set("boost",String(board.boost));
+  if(!board.file){
+    if(board.order.length)p.set("order",board.order.join(","));
+    if(board.out.length)p.set("out",board.out.join(","));
+  }
+  return "?"+p.toString();
+}
+export function applyShareQuery(base:Board,search:string,key:string):{board:Board;shared:boolean}{
+  const p=new URLSearchParams(search);
+  const month=Number(p.get("month"));
+  const hasAny=p.has("month")||p.has("event")||p.has("boost")||p.has("order")||p.has("out");
+  if(!hasAny)return {board:base,shared:false};
+  const next:Board={...base};
+  if(Number.isInteger(month)&&seasons[month-1])next.month=month;
+  if(p.has("event"))next.event=p.get("event")==="1";
+  const boost=Number(p.get("boost"));
+  if([0,10,20,30,50].includes(boost))next.boost=boost;
+  const stockIds=new Set(next.items.filter(i=>i.stock>0).map(i=>i.sku));
+  const rawOrder=p.get("order")?.split(",").map(s=>s.trim()).filter(Boolean);
+  if(rawOrder&&rawOrder.length===next.order.length&&new Set(rawOrder).size===rawOrder.length&&rawOrder.every(s=>stockIds.has(s))){
+    next.order=rawOrder;
+  }
+  const rawOut=p.get("out")?.split(",").map(s=>s.trim()).filter(Boolean);
+  if(rawOut&&rawOut.every(s=>stockIds.has(s))){
+    next.out=[...new Set(rawOut)];
+  }
+  try{return {board:validate(next,key),shared:true}}catch{return {board:base,shared:false}}
+}
 export function exportGuide(b:Board,g:Guide,d:Reading) {
   return "\uFEFF"+Papa.unparse([
     ["시즌","이달 품목","권장 순서","현재 순서","SKU","상품명","남은 재고","가상 품절","가게 기여도(%)","대체 SKU","품절 시 다음 상품","대체 재고","평소 대비 현재","품절 가정","교체 가정","현재 대비 품절","현재 대비 교체","시즌 가정(%)","재고 기준","응답 기준","측정 주","출처"],

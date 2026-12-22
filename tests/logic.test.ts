@@ -58,7 +58,8 @@ test("키 없음, 장애 대체, 동시 요청과 한국 일요일 갱신",async
  now+=61000;assert.equal((await load("mock")).mode,"fallback");assert.equal(n,2);
  now+=301000;assert.equal((await load("mock")).mode,"live");assert.equal(n,3);
 });
-import { guide,startBoard,swap,validate,exportGuide,delta } from "../lib/planner";
+import { guide,startBoard,swap,validate,exportGuide,delta,encodeShareQuery,applyShareQuery } from "../lib/planner";
+import { analyzeReading } from "../lib/insights";
 import { air, catalog, departments } from "../lib/catalog";
 import { lookup, mockProfile } from "../lib/brands";
 test("두 분류의 12개월 진열과 재고·공동 추천·복원 검증",()=>{
@@ -96,4 +97,21 @@ test("브랜드 검색과 사이트별 출처 및 HTTPS 보호",async()=>{
  });
  assert.equal(hits.length,2);assert.equal(p?.rank,3);assert.equal(p?.pages.length,1);assert.equal(p?.links,120);
  assert.equal(mockProfile("없는브랜드",air),null);assert.equal(mockProfile("Dyson",air)?.name,"다이슨");
+});
+test("실측 핵심 발견 및 6개 AI 분화 집계, 공유 링크 복원 검증",()=>{
+ const summary=analyzeReading(sample);
+ assert.ok(summary.totalAnswers>0&&summary.models.length>=2);
+ assert.ok(summary.headline.includes("유효 답변"));
+ assert.ok(summary.matrix.length>=3);
+ assert.ok(summary.divergentBrands.length>=1);
+ const b=startBoard(departments[0].key,6);
+ const edited={...b,event:true,boost:30,out:[b.order[0]],order:[...b.order.slice(1),b.order[0]]};
+ const q=encodeShareQuery(edited);
+ const restored=applyShareQuery(startBoard(departments[0].key,3),q,departments[0].key);
+ assert.equal(restored.shared,true);
+ assert.equal(restored.board.month,6);
+ assert.equal(restored.board.event,true);
+ assert.equal(restored.board.boost,30);
+ assert.deepEqual(restored.board.out,edited.out);
+ assert.deepEqual(restored.board.order,edited.order);
 });
