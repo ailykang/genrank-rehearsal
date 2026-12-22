@@ -98,12 +98,12 @@ test("브랜드 검색과 사이트별 출처 및 HTTPS 보호",async()=>{
  assert.equal(hits.length,2);assert.equal(p?.rank,3);assert.equal(p?.pages.length,1);assert.equal(p?.links,120);
  assert.equal(mockProfile("없는브랜드",air),null);assert.equal(mockProfile("Dyson",air)?.name,"다이슨");
 });
-test("실측 핵심 발견 및 6개 AI 분화 집계, 공유 링크 복원 검증",()=>{
+test("실측 역전·집중 발견 분석 및 공유 링크 복원 검증",()=>{
  const summary=analyzeReading(sample);
- assert.ok(summary.totalAnswers>0&&summary.models.length>=2);
- assert.ok(summary.headline.includes("유효 답변"));
- assert.ok(summary.matrix.length>=3);
- assert.ok(summary.divergentBrands.length>=1);
+ assert.ok(summary.totalAnswers>0&&summary.uniqueQuestions>0);
+ assert.ok(summary.headline.includes("순위 역전 실측")||summary.headline.includes("상위 2개 브랜드"));
+ assert.ok(summary.basisLine.includes("분모="));
+ assert.ok(summary.topBrandCoveragePct>0);
  const b=startBoard(departments[0].key,6);
  const edited={...b,event:true,boost:30,out:[b.order[0]],order:[...b.order.slice(1),b.order[0]]};
  const q=encodeShareQuery(edited);

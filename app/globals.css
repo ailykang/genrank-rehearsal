@@ -248,42 +248,38 @@ dialog input::file-selector-button{margin-right:12px;font-weight:650;color:var(-
   .monthActions .miniBtn{flex:1}
 }
 
-/* 타깃 히어로 · 재방문 바 · 실측 발견 배너 · 6개 AI 분화 맵 · 로딩/오류 상태 UI */
+/* 타깃 히어로 · 슬림 재방문 바 · 실측 발견 배너 · 개별 GenRank 링크 · 로딩/오류 상태 UI */
 .heroLead{margin-top:8px;max-width:760px;font-size:14.5px;line-height:1.55;color:#354d4f}
-.revisitBar{padding:12px 16px;margin-bottom:14px;background:#ffffff}
-.revisitGroup{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
-.revisitBtn{min-height:40px;padding:7px 13px;border-radius:10px;border:1px solid #cbd7d4;background:#f7faf9;color:#173533;font-size:13.5px;font-weight:670;justify-content:flex-start;text-align:left}
+.revisitBar{padding:10px 14px;margin-bottom:14px;background:#ffffff}
+.revisitGroup{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.revisitBtn{min-height:38px;padding:6px 12px;border-radius:10px;border:1px solid #cbd7d4;background:#f7faf9;color:#173533;font-size:13px;font-weight:670;justify-content:flex-start;text-align:left}
 .revisitBtn:hover:not(:disabled){border-color:var(--green);background:#eef8f3;color:#005d4b}
 .revisitBtn.primary{background:#e6f4ee;border-color:#9fcbb9;color:#0e4c3f}
 .revisitBtn.primary b{color:#005c4b}
 .revisitBtn.checked{background:var(--dark);border-color:var(--dark);color:#ffffff}
 .revisitBtn.checked:hover:not(:disabled){background:#164b45;color:#ffffff}
 
-.insightBanner{padding:18px 22px;margin-bottom:18px;background:linear-gradient(180deg,#ffffff 0%,#f6fbf9 100%);border-color:#b9d7ca}
-.insightHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.insightTitleRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.insightTitleRow h2{font-size:18px;letter-spacing:-.03em}
+.insightBanner{padding:16px 20px;margin-bottom:16px;background:linear-gradient(180deg,#ffffff 0%,#f6fbf9 100%);border-color:#b9d7ca}
+.insightHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.insightTitleRow{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.insightTitleRow h2{font-size:17px;letter-spacing:-.03em}
+.insightLinks{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .factBadge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:#0e4f42;color:#ffffff;font-size:12px;font-weight:760;white-space:nowrap}
-.insightHeadline{margin-top:10px;font-size:16px;font-weight:760;color:var(--ink);line-height:1.48}
-.insightMeta{margin-top:6px;font-size:13px;color:#3f585a;line-height:1.5}
-.insightMeta strong{color:#123d37}
+.insightHeadline{margin-top:9px;font-size:15.5px;font-weight:760;color:var(--ink);line-height:1.48}
+.insightMeta{margin-top:5px;font-size:13.5px;color:#354e50;line-height:1.5}
+.insightBasis{display:block;margin-top:6px;font-size:12.5px;color:#4a6163}
+.insightBasis b{color:#123d37}
+
+.seasonFocusLinks{display:inline-flex;align-items:center;gap:14px;flex-wrap:wrap;margin-left:auto}
+.seasonFocusLinks a{display:inline-flex;align-items:center;gap:4px;margin-left:0}
+.productCell{display:flex;flex-direction:column;gap:5px}
+.productSourceLink{font-size:12px;color:#00604e;text-align:right;padding:2px 4px;text-decoration:none}
+.productSourceLink:hover{text-decoration:underline}
 
 .impactTitleWrap{display:grid;gap:6px}
 .simBadge{display:inline-flex;align-items:center;width:max-content;padding:3px 9px;border-radius:999px;background:rgba(255,185,151,.18);border:1px solid rgba(255,185,151,.45);color:#ffd2ba;font-size:11.5px;font-weight:760}
 
-.aiMatrixCard{padding:24px;margin-top:22px}
-.matrixLead{margin-top:8px;font-size:14px;color:#274443;font-weight:620}
-.matrixScroll{margin-top:16px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:12px;background:#ffffff}
-.matrixTable{width:100%;border-collapse:collapse;min-width:660px;font-size:13.5px}
-.matrixTable th,.matrixTable td{padding:11px 12px;border-bottom:1px solid #e7eeec;text-align:center;white-space:nowrap}
-.matrixTable thead th{background:#f2f7f5;color:#264543;font-weight:760;font-size:12.5px}
-.matrixTable tbody tr:last-child th,.matrixTable tbody tr:last-child td{border-bottom:none}
-.matrixTable tbody th{text-align:left;font-weight:740;color:var(--ink);display:flex;align-items:center;gap:8px}
-.matrixRank{display:inline-flex;align-items:center;justify-content:center;min-width:34px;padding:2px 6px;border-radius:6px;background:var(--mint);color:#005a47;font-size:11.5px;font-weight:800}
-.matrixShare b{color:var(--ink)}
-.cellHit{background:#edf8f3;color:#005e4c;font-weight:760}
-.cellMiss{color:#667577;background:#fafbfb;font-size:12.5px}
-
+.loadingBar{display:grid;gap:8px;padding:12px 16px;margin-bottom:14px;font-size:13.5px;color:#274443}
 .retryBar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .emptyState,.emptyResult{color:#4d6163;font-size:13.5px;padding:6px 0}
 .skeletonWrap{display:grid;gap:6px;padding:4px 0}
@@ -296,12 +292,13 @@ dialog input::file-selector-button{margin-right:12px;font-weight:650;color:var(-
 
 @media(max-width:720px){
   .heroLead{font-size:13.5px;line-height:1.5}
-  .revisitBar{padding:11px 12px}
+  .revisitBar{padding:10px 12px}
   .revisitGroup{flex-direction:column;align-items:stretch}
   .revisitBtn{width:100%;min-height:44px;font-size:13.5px}
-  .insightBanner{padding:15px 14px}
-  .insightTitleRow h2{font-size:16.5px}
+  .insightBanner{padding:14px 14px}
+  .insightTitleRow h2{font-size:16px}
   .insightHeadline{font-size:14.5px}
-  .aiMatrixCard{padding:16px 12px}
+  .seasonFocusLinks{margin-left:0}
+  .productSourceLink{font-size:11.5px}
   .hero .btn,.suggest .btn,.outline,.competition form .btn{min-height:44px}
 }
