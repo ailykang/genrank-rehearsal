@@ -4,15 +4,15 @@ import {sample,sampleStock} from "../lib/sample";
 import {simulate, type Reading} from "../lib/shop";
 import {parseStock,stockCSV,planCSV} from "../lib/csv";
 import {dataLoader,requestData} from "../lib/genrank";
-test("한 상품의 품절, 공동 추천과 미회복 구분",()=>{
+test("한 상품의 품절, 공동 추천과 빈자리 구분",()=>{
  const plan=simulate(sampleStock,["VC-101"],sample);
  assert.equal(plan.gaps.length,4);assert.equal(plan.recovered,3);
  assert.equal(plan.swaps[0].pick?.sku,"VC-107");
  assert.equal(plan.missing.size,1);
  assert.ok(!plan.gaps.includes(5));
- assert.match(planCSV(plan,sample,"샘플"),/VC-107/);
+ assert.match(planCSV(plan,sample,"기본 구성"),/VC-107/);
 });
-test("진열 조합 64개에서 중복 회복과 재고 없는 후보 방지",()=>{
+test("진열 조합 64개에서 대체 상품 중복 배정과 재고 없는 후보 방지",()=>{
  for(let i=0;i<64;i++){
    const plan=simulate(sampleStock,sampleStock.slice(0,6).filter((_,j)=>i&(1<<j)).map(p=>p.sku),sample);
    const picks=plan.swaps.flatMap(s=>s.pick?[s.pick]:[]);
@@ -116,4 +116,35 @@ test("품절 영향 질문 리허설(Before -> After) 분석 및 공유 링크 �
  assert.equal(restored.board.boost,30);
  assert.deepEqual(restored.board.out,edited.out);
  assert.deepEqual(restored.board.order,edited.order);
+});
+import {summarizeSources,storeReport} from "../lib/store-report";
+test("출처 전체 분모, 주차 불일치, 중복 브랜드, 자료 부재 구분",()=>{
+ const week=sample.week;
+ const a=mockProfile("로보락",departments[0].key)!;
+ const domains=["youtube.com","news.test","shop.test","test.com","blog.test"].map((domain,i)=>({domain,answers:5-i,surfaces:1}));
+ const x={...a,week,allSources:domains};
+ const y={...a,week,slug:"other",allSources:[{domain:"www.youtube.com",answers:5,surfaces:3}]};
+ const r=summarizeSources([x,x,y,{...x,slug:"late",week:"2026-12-13"},{...x,slug:"missing",sourcesComplete:false}],week);
+ assert.equal(r.leaders,2);assert.equal(r.denominator,20);assert.equal(r.domains[0].answers,10);
+ assert.equal(r.domains[0].entities.length,2);
+ assert.equal(summarizeSources([],week).domains.length,0);
+});
+test("가게 직접 언급은 답변마다 한 번, 다른 상호 검색 결과와 실제 0건을 구분",async()=>{
+ const d:Reading={...sample,mode:"live",leaders:[],answers:[{...sample.answers[0],names:["Dyson","다이슨","다이슨 V16"]}]};
+ const calls:string[]=[];
+ const read=async<T>(url:string)=>{calls.push(url);return (url.includes("search")?{entities:[{name:"다이슨",slug:"dyson-2",id:"shop"}]}:{entity:{name:"Dyson",slug:"dyson-2"},categories:[{key:air,rank:1,mentions_4w:0}],sources:[],runs:[{status:"completed",week_start:d.week}]}) as T};
+ const zero=await storeReport("미등록 가게",air,d,read);
+ assert.equal(zero.direct,0);assert.equal(zero.slug,null);assert.equal(calls.length,1);
+ const hit=await storeReport("다이슨",air,d,read);assert.equal(hit.direct,1);assert.equal(hit.official,"Dyson");assert.equal(hit.mentions4w,0);
+ await assert.rejects(storeReport("다이슨",air,d,async()=>{throw Error("429")}),/429/);
+});
+test("인용 출처 일부와 전체 요청 제한을 구분",async()=>{
+ const d:Reading={...catalog(air).reading,mode:"live"};
+ const read=async<T>(url:string)=>{
+   if(url.includes("search"))return {entities:[]} as T;
+   if(!url.includes(encodeURIComponent(d.leaders![0].id)))throw Error("429");
+   return {entity:{name:"LG전자",slug:"lg"},categories:[],sources:[{domain:"a.test",answers:3,surfaces:1}],runs:[{status:"completed",week_start:d.week}]} as T
+ };
+ const r=await storeReport("미등록",air,d,read);assert.equal(r.leaders,1);assert.equal(r.expected,5);assert.equal(r.limited,true);
+ await assert.rejects(storeReport("미등록",air,d,async<T>(url:string)=>{if(url.includes("search"))return {entities:[]} as T;throw Error("429")}),/429/);
 });

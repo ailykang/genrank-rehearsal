@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.showcase
+.showcase-2027
+.artifacts
+.next
+node_modules
+HANDOFF.md
+*.log

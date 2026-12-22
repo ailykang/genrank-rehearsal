@@ -56,7 +56,7 @@ export async function SeasonPage({ theme }: { theme: ThemeMeta }) {
         name,
         slug: meta?.slug ?? name,
         rank: i + 1,
-        note: meta?.note ?? `${theme.title} 시즌 참고 예시 브랜드`,
+        note: meta?.note ?? `${theme.title} 시즌 참고 브랜드`,
       };
     });
   }
@@ -106,7 +106,7 @@ export async function SeasonPage({ theme }: { theme: ThemeMeta }) {
           <div>
             <div className="eyebrow">
               <span className={live ? "tag liveTag" : "tag"}>
-                {live ? "API 실측" : failed ? "연결 지연 · 체험 예시" : "체험용 예시"}
+                {live ? "API 실측" : failed ? "연결 지연 · 가상 데이터" : "가상 데이터"}
               </span>
               {week} 시작 주 ·{" "}
               <a href={sourceURL(theme.key)} target="_blank" rel="noreferrer">
@@ -118,7 +118,7 @@ export async function SeasonPage({ theme }: { theme: ThemeMeta }) {
               2027년 마케팅 달력과 연계된 <strong>{theme.title}</strong> 시즌 참고 분류입니다.{" "}
               {live
                 ? "GenRank 이번 주 실측 순위와 활성 질문을 함께 정리했습니다."
-                : "API 키 설정 전 체험용 예시 브랜드·질문이며, 실제 순위는 GenRank 원문에서 확인할 수 있습니다."}
+                : "브랜드와 질문은 참고용입니다. 이번 주 순위는 GenRank 원문에서 확인하세요."}
             </p>
             {linkedSeasons.length > 0 && (
               <div className="seasonBadges" aria-label="연계 시즌 일정">
@@ -150,7 +150,7 @@ export async function SeasonPage({ theme }: { theme: ThemeMeta }) {
                 <p>
                   {live
                     ? `${week} 시작 주 · GenRank.com 분류 상위 ${rows.length}개`
-                    : "체험용 대표 브랜드 예시 3곳 · 실측 순위가 아닙니다"}
+                    : "참고 브랜드 3곳 · 실측 순위가 아닙니다"}
                 </p>
               </div>
               <a className="cardSource" href={sourceURL(theme.key)} target="_blank" rel="noreferrer">
@@ -166,7 +166,7 @@ export async function SeasonPage({ theme }: { theme: ThemeMeta }) {
                     <div className="brandRankHead">
                       <strong>{r.name}</strong>
                       <span className={live ? "tag" : "tag amber"}>
-                        {live ? r.rank + "위" : "예시"}
+                        {live ? r.rank + "위" : "참고"}
                       </span>
                       {live && r.prev != null && r.prev !== r.rank && (
                         <small className="rank">
@@ -221,12 +221,12 @@ export async function SeasonPage({ theme }: { theme: ThemeMeta }) {
             <section className="impact seasonQuestions">
               <div className="line">
                 <h2>이 시즌에 AI가 자주 받는 질문</h2>
-                <span className="darkTag">{liveQuestions ? "실측 질문" : "질문 예시"}</span>
+                <span className="darkTag">{liveQuestions ? "실측 질문" : "가상 질문"}</span>
               </div>
               <p>
                 {liveQuestions
                   ? `${theme.title} 분류에서 수집된 활성 질문 상위 ${questions.length}건입니다.`
-                  : `실제 API 연동 전 참고용으로 정리한 ${theme.title} 대표 질문 예시입니다.`}
+                  : `시즌 기획을 위해 정리한 ${theme.title} 관련 가상 질문입니다.`}
               </p>
               <ol className="questionList">
                 {questions.map((q, idx) => (

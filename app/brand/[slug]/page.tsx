@@ -225,7 +225,7 @@ export default async function Brand(props: Props) {
           <div>
             <div className="eyebrow">
               <span className={live ? "tag liveTag" : "tag"}>
-                {live ? "API 실측" : data.mode === "fallback" ? "연결 지연 · 가상 예시" : "체험용 예시"}
+                {live ? "API 실측" : data.mode === "fallback" ? "연결 지연 · 가상 데이터" : "가상 데이터"}
               </span>
               {data.week} 시작 주 · {theme ? theme.title : entries[0].title} ·{" "}
               <a href={externalUrl} target="_blank" rel="noreferrer">
@@ -251,7 +251,7 @@ export default async function Brand(props: Props) {
                 <p>
                   {live
                     ? `${data.week} 시작 주 실측 인용 도메인 및 크롤러 접근 정보`
-                    : "체험용 예시 기준이며, 실제 API 키 연결 시 GenRank 실측 출처가 표시됩니다."}
+                    : "가상 데이터 기준이며, 실제 API 키 연결 시 GenRank 실측 출처가 표시됩니다."}
                 </p>
               </div>
               <a className="cardSource" href={externalUrl} target="_blank" rel="noreferrer">

@@ -182,7 +182,7 @@ export default async function QuestionPage(props: Props) {
           <div>
             <div className="eyebrow">
               <span className={live ? "tag liveTag" : "tag"}>
-                {live ? "GenRank 실측 질문" : "체험용 질문 예시"}
+                {live ? "GenRank 실측 질문" : "가상 질문"}
               </span>
               {data.week} 시작 주 · {deptTitle} ·{" "}
               <a href={genrankQuestionUrl} target="_blank" rel="noreferrer">
@@ -263,9 +263,9 @@ export default async function QuestionPage(props: Props) {
           <aside className="seasonAside">
             <section className="impact seasonQuestions">
               <div className="line">
-                <h2>품절 시 이 질문 유입 방어 전략</h2>
+                <h2>품절되면 대신 올릴 상품</h2>
                 <span className="darkTag">
-                  {reserveMatches.length > 0 ? "대체 방어 가능" : "대체 재고 보강 필요"}
+                  {reserveMatches.length > 0 ? "대체 상품 있음" : "대체 재고 보강 필요"}
                 </span>
               </div>
               <p>
@@ -341,7 +341,7 @@ export default async function QuestionPage(props: Props) {
         </div>
 
         <footer className="line">
-          <span>이 페이지는 GenRank 질문 원문과 샘플 재고 기준 품절 방어 참고 화면입니다.</span>
+          <span>기본 진열 구성을 바탕으로 이 질문에 맞는 대체 상품을 골랐습니다.</span>
           <a href={genrankQuestionUrl} target="_blank" rel="noreferrer">
             출처: GenRank.com ↗
           </a>

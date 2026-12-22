@@ -9,7 +9,7 @@ export function parseStock(text:string):Product[] {
   if(parsed.errors.length) throw Error("쉼표와 따옴표를 확인해 주세요. CSV 형식을 읽을 수 없습니다.");
   const [cols,...rows]=parsed.data;
   const fields=cols?.map(s=>s.trim().toUpperCase())??[];
-  if(fields.length!==header.length || !header.every(h=>fields.includes(h))) throw Error("양식의 일곱 열이 필요합니다. 샘플 CSV를 내려받아 확인하세요.");
+  if(fields.length!==header.length || !header.every(h=>fields.includes(h))) throw Error("양식의 일곱 열이 필요합니다. 재고 CSV 양식을 내려받아 확인하세요.");
   if(rows.length<2 || rows.length>500) throw Error("상품을 2개 이상 500개 이하로 등록해 주세요.");
   const seen=new Set<string>();
   const items=rows.map((row,i)=>{
@@ -39,7 +39,7 @@ export function planCSV(plan:Plan,reading:Reading,stockMode:string) {
     ...plan.swaps.map(({old,pick})=>[old.sku,old.brand+" "+old.model,pick?.sku??"",pick? pick.brand+" "+pick.model:"대체 후보 없음",
     pick?.price??"",pick?.stock??"",pick?.restored.length??0,
     [...new Set(pick?.restored.map(i=>reading.answers[i].question))].join(" / "),
-    reading.mode==="live"?"GenRank 실측":"가상 응답 예시",stockMode,reading.week,"GenRank.com"])]);
+    reading.mode==="live"?"GenRank 실측":"가상 응답",stockMode,reading.week,"GenRank.com"])]);
 }
 export function download(filename:string,content:string) {
   const url=URL.createObjectURL(new Blob([content],{type:"text/csv;charset=utf-8"}));

@@ -1,0 +1,34 @@
+.controlLine:has(.shopLookup){display:grid;grid-template-columns:auto minmax(215px,310px) auto;column-gap:18px;row-gap:0}
+.shopLookup{display:contents}
+.shopLookup form{grid-area:1/2;display:flex;align-items:center;border:1px solid #b4c6bd;border-radius:9px;padding:0 6px 0 12px;gap:7px;color:#35574f;background:#fff}
+.shopLookup form:focus-within{outline:2px solid #006950;outline-offset:2px}
+.shopLookup input{width:0;flex:1;min-width:0;border:0;outline:none;font-size:15px;padding:10px 0;background:transparent}
+.shopLookup form button{padding:0 10px;font-size:13px;color:#005440;background:#e5f3ec;border-radius:6px;min-height:32px}
+.shopLookup form button:hover{background:#d8efdf}
+.shopReport{position:relative;grid-column:1/-1;grid-row:2;width:100%;padding:23px 38px 23px 0;border-top:1px solid #c4d2ca}
+.controlLine:has(.shopReport){grid-template-rows:74px auto}
+.reportContent{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:5vw}
+.shopReport .closeReport{position:absolute;top:12px;right:0;width:36px}
+.shopReport h2{font-size:clamp(19px,1.7vw,25px);margin:5px 0 9px;overflow-wrap:anywhere}
+.shopReport strong{color:var(--green);font-size:1.14em;white-space:nowrap}
+.shopReport p,.shopReport a,.domain{font-size:14px;line-height:1.55}
+.shopReport a svg{display:inline-block}
+.direct>:last-child{display:block;margin-top:10px}
+.advice{margin:12px 0 3px;line-height:1.6;font-size:15px}
+.advice b{margin-right:6px;color:var(--green)}
+.domain{border-top:1px solid var(--line);padding:9px 0}
+.domain a{display:inline-flex;align-items:center;min-height:30px;margin-right:14px}
+.shopReport summary{min-height:40px}
+@media(max-width:1120px){.controlLine:has(.shopLookup){grid-template-columns:1fr minmax(218px,275px) auto}.studio .csvTools button span{display:none}.studio .csvTools button{width:32px}.studio .csvTools{gap:5px}}
+@media(max-width:925px){
+ .controlLine:has(.shopLookup){grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:0 5px;padding:3px 0 11px}
+ .shopLookup form{grid-area:2/1/3/-1}
+ .shopLookup input{font-size:16px}
+ .shopReport{grid-area:3/1/4/-1;margin-top:12px;padding:14px 0 4px}
+ .reportContent{grid-template-columns:minmax(0,1fr);gap:15px}
+ .direct{padding-right:25px}
+ .studio .csvTools{gap:2px}
+ .studio .csvTools button{width:29px}
+ .shopReport .closeReport{top:5px}
+}
+@media(max-width:380px){.studio .csvTools button{width:26px}.studio .filters label+label{margin-left:5px;padding-left:6px}}

@@ -18,7 +18,7 @@ const items: [string,string,Kind,number,number,string][] = [
 export const sampleStock: Product[] = items.map(([brand,model,kind,price,stock,art],i)=>({
   sku:"VC-"+String(101+i),brand,model,kind,price,stock,art,display:i<6
 }));
-// 공개 카테고리의 질문 예시. 아래 분포와 순위 변화는 작동 설명용 가상 값이다.
+// 공개 카테고리의 가상 질문. 아래 분포와 순위 변화는 작동 설명용 가상 값이다.
 const models = ["ChatGPT","Claude","Gemini","구글 AI 개요","네이버 AI 브리핑","네이버 AI탭"];
 const questions: [string,string,number[][]][] = [
   ["물걸레까지 되는 올인원 로봇청소기 추천해 줘","home-vacuums-best-robot-vacuum",[[0,6],[0,7],[2,7],[0,6,7],[2,6],[0,2,7]]],

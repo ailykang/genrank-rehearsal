@@ -12,20 +12,25 @@ type Overview = {
       cited_pages?: { week: string; list: { url: string; answers: number }[] };
     };
   };
-  categories: { key: string; rank: number }[];
+  categories: { key: string; rank: number; mentions_4w?:number }[];
   sources: { domain: string; answers: number; surfaces: number }[];
   partial?: string[];
-  runs?: { week_start: string; status: string }[];
+  runs?: { week_start: string; status: string; scope?:string; language?:string }[];
 };
 
 export function profile(data: Overview, key: string) {
   const { entity, sources } = data;
   const site = entity.site;
+  const category = data.categories?.find(c=>c.key===key);
+  const completed=(data.runs??[]).filter(r=>r.status==="completed"&&(!r.scope||r.scope==="national")&&(!r.language||r.language==="ko")).map(r=>r.week_start).sort().at(-1);
   return {
     name: entity.name,
     slug: entity.slug,
     rank: data.categories?.find((c) => c.key === key)?.rank ?? null,
     sources: (sources ?? []).slice(0, 4),
+    allSources: sources??[],
+    sourcesComplete:Array.isArray(sources)&&!data.partial?.some(p=>String(p).includes("source")),
+    mentions4w:category?.mentions_4w??null,
     host: site?.host,
     crawlers: site?.reading?.crawlers,
     links: site?.links?.linking_domains,
@@ -41,7 +46,7 @@ export function profile(data: Overview, key: string) {
       })
       .slice(0, 2),
     partial: !!data.partial?.length,
-    week: data.runs?.find((r) => r.status === "completed")?.week_start,
+    week: completed,
   };
 }
 
@@ -110,7 +115,7 @@ export function matchLeader(q: string, leaders?: Leader[]) {
   );
 }
 
-export async function lookup(q: string, key: string, read: Reader, leader?: Leader) {
+export async function lookup(q: string, key: string, read: Reader, leader?: Leader, strict=false) {
   let id = leader?.id;
   if (!id) {
     const result = await read<{ entities: SearchEntity[] }>(
@@ -125,8 +130,8 @@ export async function lookup(q: string, key: string, read: Reader, leader?: Lead
           terms.has(normal(n.slug)) ||
           n.aliases?.some((a) => terms.has(normal(a)))
       ) ||
-      list.find((n) => n.categories?.some((c) => c.key === key)) ||
-      list[0];
+      (strict ? undefined : list.find((n) => n.categories?.some((c) => c.key === key)) ||
+      list[0]);
     if (!hit) return null;
     id = hit.id;
   }

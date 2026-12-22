@@ -32,7 +32,7 @@ export function Competition({data,dept}:{data:Reading;dept:string}){
    try{
     const r=await fetch("/api/compare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:dept,name,auto})});
     if(r.status===429){update({kind:"error",reason:"요청이 일시적으로 몰려 지연됐습니다(429 한도 초과). 몇 초 뒤 다시 시도해 주세요."});return}
-    if(r.status===503){update({kind:"error",reason:"API 키가 설정되지 않아 실시간 조회가 비활성 상태입니다."});return}
+    if(r.status===503){update({kind:"error",reason:"실측 자료를 불러올 수 없습니다. 잠시 후 다시 시도하세요."});return}
     if(!r.ok){update({kind:"error",reason:`출처 조회에 실패했습니다(HTTP ${r.status}).`});return}
     update((await r.json()).result);
    }catch{
@@ -48,9 +48,9 @@ export function Competition({data,dept}:{data:Reading;dept:string}){
  };
  const rows=[...extra.map(name=>({name,auto:false})),...top.map(t=>({name:t.name,auto:true}))];
  return <section className="paper competition" id="competitors"><div className="line"><h2>경쟁 브랜드 비교</h2><a href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com <ExternalLink size={14}/></a></div>
- <p>{data.week} 시작 주 · {live?"분류별 종합 순위":"체험용 순위와 가상 인용 예시"} · 함께 인용한 출처만으로 추천 이유를 단정할 수 없습니다.</p>
+ <p>{data.week} 시작 주 · {live?"분류별 종합 순위":"가상 순위와 인용 자료"} · 함께 인용한 출처만으로 추천 이유를 단정할 수 없습니다.</p>
  <p>브랜드를 쉼표로 구분해 최대 3개까지 추가할 수 있어요.</p>
- <form onSubmit={e=>{e.preventDefault();search()}}><input aria-label="경쟁 브랜드" value={query} onChange={e=>change(e.target.value)} placeholder="예) 다이슨, 삼성전자" maxLength={182}/><button className="btn"><Search size={17}/>직접 비교</button></form>
+ <form onSubmit={e=>{e.preventDefault();search()}}><input aria-label="경쟁 브랜드" value={query} onChange={e=>change(e.target.value)} placeholder="비교할 브랜드명 입력" maxLength={182}/><button className="btn"><Search size={17}/>직접 비교</button></form>
  {issue&&<p role="alert" className="error">{issue}</p>}
  {extra.length>0&&<button className="link" onClick={()=>{setExtra([]);change("");warn("")}}>직접 입력 지우기</button>}
  {rows.length===0&&<p className="emptyState" role="status">표시할 경쟁 브랜드 데이터가 비어 있습니다(0건). 상단 분류를 바꾸거나 브랜드를 직접 검색해 주세요.</p>}
@@ -70,7 +70,7 @@ export function Competition({data,dept}:{data:Reading;dept:string}){
      {info?(
       <details open={!auto}><summary>{info.sources[0]?.domain??"인용 내역"} · {info.sources[0]?info.sources[0].answers+"건 · ":""}출처 보기</summary><Sources info={info}/>{info.week&&<small>최근 완료 주 {info.week}</small>}</details>
      ):res===null?(
-      <p className="emptyResult">{live?"일치하는 브랜드가 없습니다. 영문·한글 공식 브랜드명으로 다시 검색해 보세요.":"예시에 없는 브랜드입니다."}</p>
+      <p className="emptyResult">{live?"일치하는 브랜드가 없습니다. 영문·한글 공식 브랜드명으로 다시 검색해 보세요.":"기본 목록에 없는 브랜드입니다."}</p>
      ):isLoad?(
       <div className="skeletonWrap" role="status" aria-live="polite">
        <span className="skeletonBar"/>
@@ -86,6 +86,6 @@ export function Competition({data,dept}:{data:Reading;dept:string}){
       <button className="link" onClick={()=>get(name,auto)}>인용 출처 보기</button>
      )}
     </div>
-    {slug&&<a href={brandURL(slug)} target="_blank" rel="noreferrer">GenRank.com ↗</a>}
+    {slug&&<a href={brandURL(slug)} target="_blank" rel="noreferrer">{data.week} 시작 주 · GenRank.com ↗</a>}
   </div>})}</div></section>
 }

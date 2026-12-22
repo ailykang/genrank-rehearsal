@@ -28,10 +28,16 @@
     "**/*.ts",
     "**/*.tsx",
     ".showcase-2027/types/**/*.ts",
-    ".showcase-2027/dev/types/**/*.ts"
+    ".showcase-2027/dev/types/**/*.ts",
+    ".showcase/types/**/*.ts",
+    ".showcase/dev/types/**/*.ts",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules", ".showcase", ".next", ".artifacts"
+    "node_modules",
+    ".showcase",
+    ".next",
+    ".artifacts"
   ]
 }
-

@@ -149,6 +149,6 @@ export function exportGuide(b:Board,g:Guide,d:Reading) {
     ...g.rows.map(({p,i,pick,share})=>[
       "2027년 "+b.month+"월 "+g.occasion,g.focus,g.newOrder.indexOf(p.sku)+1,i+1,p.sku,nameOf(p),p.stock,b.out.includes(p.sku)?"Y":"N",share.toFixed(1),
       pick?.sku??"",pick?nameOf(pick):"빈자리 남음",pick?.stock??"",delta(g.current.total,g.ordinary),delta(g.loss.total,g.ordinary),delta(g.after.total,g.ordinary),
-      delta(g.loss.total,g.current.total),delta(g.after.total,g.current.total),b.boost,b.file?"업로드":"가상 재고",d.mode==="live"?"실측 기반 예상":"가상 응답 예시",d.week,"GenRank.com"])
+      delta(g.loss.total,g.current.total),delta(g.after.total,g.current.total),b.boost,b.file?"매장 CSV":"기본 진열 구성",d.mode==="live"?"실측 기반 예상":"가상 응답",d.week,"GenRank.com"])
   ],{escapeFormulae:true,newline:"\r\n"});
 }

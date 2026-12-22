@@ -49,7 +49,7 @@ const fetchDetailCached=unstable_cache(
         await new Promise(r=>setTimeout(r,1500));
         continue;
       }
-      if(!res.ok)throw Error("조회 지연");
+      if(res.status===429)throw Error("429");if(!res.ok)throw Error("조회 지연");
       return res.json();
     }
     throw Error("조회 지연");
@@ -64,7 +64,7 @@ export async function readAPI<T>(path:string):Promise<T>{
   const prior=cache.get(path);
   if(prior && prior.expires>now)return prior.response as Promise<T>;
   requests=requests.filter(t=>now-t<60000);
-  if(requests.length>=7)throw Error("잠시 후 다시 시도하세요.");
+  if(requests.length>=7)throw Error("429");
   requests.push(now);
   if(cache.size>150)cache.delete(cache.keys().next().value!);
   const response=fetchDetailCached(path) as Promise<T>;
