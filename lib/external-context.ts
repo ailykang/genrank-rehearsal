@@ -8,16 +8,16 @@
  *   관공서 공휴일(대체공휴일 포함)을 그대로 표로 적었다. 표에 없는 연도는
  *   양력 고정 공휴일만 계산하며, 음력 명절은 월력요항 확정 후 표에 추가한다.
  */
-import { analyzeOutageQuestions, type OutageRehearsalSummary } from "./insights";
+import { analyzeOutageQuestions, questionSlug, type OutageRehearsalSummary } from "./insights";
 import { nameOf, type Guide } from "./planner";
-import type { Reading } from "./shop";
+import { normal, type Reading } from "./shop";
 
 export const OPEN_METEO_SEOUL_URL =
-  "https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=7";
+  "https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max&current=temperature_2m&timezone=Asia%2FSeoul&forecast_days=7";
 
 export type WeatherDay = { date: string; tmin: number; tmax: number; precip: number | null };
 export type WeatherSnapshot =
-  | { ok: true; source: "open-meteo"; fetchedAt: string; timezone: string; days: WeatherDay[] }
+  | { ok: true; source: "open-meteo"; fetchedAt: string; timezone: string; currentTemp?: number | null; days: WeatherDay[] }
   | { ok: false; source: "open-meteo"; attemptedAt: string; reason: string; days: [] };
 
 export type HolidayKind = "공휴일" | "대체공휴일" | "선거일";
@@ -181,6 +181,7 @@ function round1(n: number) {
 
 type OpenMeteoPayload = {
   timezone?: unknown;
+  current?: { temperature_2m?: unknown };
   daily?: {
     time?: unknown;
     temperature_2m_min?: unknown;
@@ -214,11 +215,15 @@ export function normalizeOpenMeteo(payload: unknown, fetchedAt: string): Weather
   if (!days.length) {
     return { ok: false, source: "open-meteo", attemptedAt: fetchedAt, reason: "empty", days: [] };
   }
+  const rawCurrent = p.current?.temperature_2m;
+  const current = rawCurrent == null ? NaN : Number(rawCurrent);
   return {
     ok: true,
     source: "open-meteo",
     fetchedAt,
     timezone: typeof p.timezone === "string" ? p.timezone : "Asia/Seoul",
+    // 현재 기온(요청의 current=temperature_2m). 이전 캐시 응답에는 없을 수 있어 null로 둔다.
+    currentTemp: Number.isFinite(current) ? round1(current) : null,
     days,
   };
 }
@@ -266,11 +271,181 @@ export function weatherRiskLabel(weather: WeatherSnapshot): string {
   return `온화 구간(7일 최저 ${s.coldest.tmin}℃ · ${s.coldest.date})`;
 }
 
+/* ------------------------------------------------------------------
+ * orig_3: 날씨·공휴일 조건 → 우선 질문군 인과 규칙 (결정론적, 휴리스틱)
+ *
+ * 외부 실측 조건(Open-Meteo 현재 기온·7일 최저·최대 강수확률, 다음 공휴일 D-Day)을
+ * 실제 GenRank 실측 질문 원문과 키워드로 매칭해 "오늘 먼저 볼 질문군"을 정한다.
+ * 측정된 응답 수·품절 영향은 바꾸지 않고, 결과 목록의 우선순위(정렬)만 바꾼다.
+ * 규칙은 아래 표에 고정한 휴리스틱이며 화면에도 같은 규칙을 그대로 표시한다.
+ * ------------------------------------------------------------------ */
+export const CONDITION_KEYWORDS = {
+  cold: ["침구", "물걸레"],
+  rain: ["물걸레"],
+  holiday: ["올인원", "로봇", "핸디"],
+} as const;
+/** 공휴일이 이 일수 이내(D-Day)로 다가오면 여행·손님 준비 질문에 가중한다. */
+export const CONDITION_HOLIDAY_WINDOW_DAYS = 3;
+
+export type ConditionSignal = { id: string; label: string; keywords: string[]; rule: string };
+export type ConditionQuestion = {
+  slug: string;
+  question: string;
+  answers: number;
+  matchedKeywords: string[];
+  brokenAnswers: number;
+  savedAnswers: number;
+};
+export type ConditionFocus = {
+  signals: ConditionSignal[];
+  keywords: string[];
+  matched: ConditionQuestion[];
+  matchedSlugs: string[];
+  matchedQuestions: number;
+  matchedAnswers: number;
+  brokenQuestions: number;
+  brokenAnswers: number;
+  savedQuestions: number;
+  savedAnswers: number;
+  usedFocusFallback: boolean;
+  summaryLine: string;
+  resultLine: string;
+  ruleNote: string;
+};
+
+/** 조건 우선 질문( matchedSlugs )을 결과 목록 맨 앞으로 당긴다. 나머지 순서는 그대로 둔다. */
+export function prioritizeByCondition<T extends { slug: string }>(items: T[], matchedSlugs: Iterable<string>): T[] {
+  const set = new Set(matchedSlugs);
+  return items
+    .map((item, i) => ({ item, i }))
+    .sort((a, b) => Number(set.has(b.item.slug)) - Number(set.has(a.item.slug)) || a.i - b.i)
+    .map((x) => x.item);
+}
+
+export function buildConditionFocus(
+  g: Guide,
+  data: Reading,
+  ext: ExternalContext,
+  outage: OutageRehearsalSummary = analyzeOutageQuestions(g, data)
+): ConditionFocus {
+  const w = weatherSummary(ext.weather);
+  const weatherOk = ext.weather.ok && w !== null;
+  const currentTemp = ext.weather.ok && typeof ext.weather.currentTemp === "number" ? ext.weather.currentTemp : null;
+  const signals: ConditionSignal[] = [];
+
+  if (!weatherOk || !w) {
+    signals.push({ id: "weather-na", label: "날씨 조회 지연", keywords: [g.focus], rule: `날씨 조회 지연→시즌 포커스 '${g.focus}'` });
+  } else if (w.tmin7 <= 0) {
+    const tempText = currentTemp !== null ? `현재 ${currentTemp}℃ · ` : "";
+    signals.push({ id: "cold", label: `한파(${tempText}7일 최저 ${w.tmin7}℃)`, keywords: [...CONDITION_KEYWORDS.cold], rule: "7일 최저 0℃ 이하→침구·물걸레" });
+  } else if ((w.maxPrecip ?? 0) >= 50) {
+    signals.push({ id: "rain", label: `강수(최대 ${w.maxPrecip}% · ${w.wettest!.date})`, keywords: [...CONDITION_KEYWORDS.rain], rule: "강수확률 50% 이상→물걸레" });
+  } else {
+    signals.push({ id: "mild", label: `온화(7일 최저 ${w.tmin7}℃)`, keywords: [g.focus], rule: `온화→${ext.today.month}월 시즌 포커스 '${g.focus}'` });
+  }
+
+  const holiday = ext.holidays.nextShopping ?? ext.holidays.next;
+  if (holiday && holiday.dday <= CONDITION_HOLIDAY_WINDOW_DAYS) {
+    signals.push({
+      id: "holiday",
+      label: `${holiday.name} D-${holiday.dday}`,
+      keywords: [...CONDITION_KEYWORDS.holiday],
+      rule: `공휴일 D-${CONDITION_HOLIDAY_WINDOW_DAYS} 이내→올인원·로봇·핸디`,
+    });
+  }
+
+  // 질문별 답변 수와 현재 품절 선택에서 끊기는 답변·교체로 지키는 답변을 집계한다.
+  const gapSet = new Set(g.gaps);
+  type Agg = { slug: string; question: string; answers: number; broken: number; saved: number };
+  const agg = new Map<string, Agg>();
+  data.answers.forEach((ans, idx) => {
+    const slug = questionSlug(ans);
+    const cur = agg.get(slug) ?? { slug, question: ans.question, answers: 0, broken: 0, saved: 0 };
+    cur.answers += 1;
+    if (gapSet.has(idx)) {
+      cur.broken += 1;
+      if (g.after.answers.has(idx)) cur.saved += 1;
+    }
+    agg.set(slug, cur);
+  });
+
+  const matchBy = (keywords: string[]) => {
+    const out: ConditionQuestion[] = [];
+    for (const a of agg.values()) {
+      const qn = normal(a.question);
+      const hits = keywords.filter((k) => qn.includes(normal(k)));
+      if (!hits.length) continue;
+      out.push({ slug: a.slug, question: a.question, answers: a.answers, matchedKeywords: hits, brokenAnswers: a.broken, savedAnswers: a.saved });
+    }
+    return out.sort((x, y) => y.brokenAnswers - x.brokenAnswers || y.answers - x.answers || x.question.localeCompare(y.question));
+  };
+
+  let keywords = [...new Set(signals.flatMap((s) => s.keywords))];
+  let matched = matchBy(keywords);
+  let usedFocusFallback = false;
+  // 조건 키워드가 한 건도 안 맞으면(예: 공기청정기 분류) 이달 시즌 포커스 품목 키워드로 한 번 더 찾는다.
+  if (!matched.length && !keywords.includes(g.focus)) {
+    usedFocusFallback = true;
+    keywords = [...new Set([...keywords, g.focus])];
+    matched = matchBy(keywords);
+  }
+
+  const matchedQuestions = matched.length;
+  const matchedAnswers = matched.reduce((n, q) => n + q.answers, 0);
+  const brokenQuestions = matched.filter((q) => q.brokenAnswers > 0).length;
+  const brokenAnswers = matched.reduce((n, q) => n + q.brokenAnswers, 0);
+  const savedQuestions = matched.filter((q) => q.savedAnswers > 0).length;
+  const savedAnswers = matched.reduce((n, q) => n + q.savedAnswers, 0);
+  const totalQuestions = agg.size;
+  const qlabel = data.mode === "live" ? "실측 질문" : "체험 질문";
+  const signalText = signals.map((s) => s.label).join(" · ");
+  const keywordText = keywords.join("·");
+
+  const summaryLine =
+    matchedQuestions > 0
+      ? `${signalText} → ${keywordText} 질문 ${matchedQuestions}개(답변 ${matchedAnswers}건)를 먼저 점검`
+      : `${signalText} → ${keywordText} 키워드에 맞는 ${qlabel} 없음`;
+
+  let resultLine: string;
+  if (matchedQuestions === 0) {
+    resultLine = "";
+  } else if (brokenQuestions === 0) {
+    resultLine = `이 중 ${outage.targetLabel} 품절로 끊기는 질문은 없고, ${matchedQuestions}개 모두 노출이 유지됩니다.`;
+  } else if (outage.replacementLabel && savedQuestions > 0) {
+    resultLine = `이 중 ${outage.targetLabel} 품절로 끊기는 질문 ${brokenQuestions}개(답변 ${brokenAnswers}건), ${outage.replacementLabel} 교체로 ${savedQuestions}개(답변 ${savedAnswers}건)를 지킵니다.`;
+  } else {
+    resultLine = `이 중 ${outage.targetLabel} 품절로 끊기는 질문 ${brokenQuestions}개(답변 ${brokenAnswers}건), 같은 유형 대체 재고가 없어 보강이 필요합니다.`;
+  }
+
+  const rules = signals.map((s) => s.rule).join(" · ");
+  const fallbackNote = usedFocusFallback ? ` · 매칭 0건이라 시즌 포커스 '${g.focus}' 포함` : "";
+  const holidayNote = holiday && holiday.dday > CONDITION_HOLIDAY_WINDOW_DAYS ? ` · 다음 공휴일 ${holiday.name} D-${holiday.dday}은 D-${CONDITION_HOLIDAY_WINDOW_DAYS} 밖` : "";
+  const ruleNote = `휴리스틱 규칙: ${rules}${fallbackNote}${holidayNote} · ${qlabel} ${totalQuestions}개 원문 키워드 매칭`;
+
+  return {
+    signals,
+    keywords,
+    matched,
+    matchedSlugs: matched.map((q) => q.slug),
+    matchedQuestions,
+    matchedAnswers,
+    brokenQuestions,
+    brokenAnswers,
+    savedQuestions,
+    savedAnswers,
+    usedFocusFallback,
+    summaryLine,
+    resultLine,
+    ruleNote,
+  };
+}
+
 export type Discovery = {
   targetSku: string;
   targetName: string;
   badge: string;
   line: string;
+  conditionFocus: ConditionFocus;
   firstQuestion: { question: string; slug: string; genrankSlug: string; lostAnswers: number } | null;
   brokenQuestions: number;
   totalQuestions: number;
@@ -304,7 +479,11 @@ export function buildDiscovery(
 
   let weatherLine: string;
   if (ext.weather.ok && w) {
-    weatherLine = `서울 오늘 ${w.today.tmin}℃~${w.today.tmax}℃ (Open-Meteo ${kstClock(ext.weather.fetchedAt)} KST 조회)`;
+    const clock = kstClock(ext.weather.fetchedAt);
+    // 현재 기온이 있으면 한 줄에 함께 적고, 없으면(이전 캐시) 오늘 최저~최고만 적는다.
+    weatherLine = typeof ext.weather.currentTemp === "number"
+      ? `서울 지금 ${ext.weather.currentTemp}℃ · ${w.today.tmin}~${w.today.tmax}℃ (Open-Meteo ${clock} KST 조회)`
+      : `서울 오늘 ${w.today.tmin}℃~${w.today.tmax}℃ (Open-Meteo ${clock} KST 조회)`;
   } else if (ext.weather.ok) {
     weatherLine = "서울 날씨 값 없음";
   } else {
@@ -336,11 +515,16 @@ export function buildDiscovery(
   const basisLine = `오늘(${ext.today.label}) ${weatherLine}${holidayLine ? " · " + holidayLine : ""}`;
   const conditionLine = `${weatherRiskLabel(ext.weather)} · ${holiday ? `${holiday.name} D-${holiday.dday}` : "다음 공휴일 미확인"} · ${ext.today.month}월 ${g.occasion} ${g.focus} 재고 기준`;
 
+  // 날씨·공휴일 조건이 실제 질문군을 어떻게 앞으로 당기는지(orig_3) 한 Discovery에 함께 담는다.
+  const conditionFocus = buildConditionFocus(g, data, ext, outage);
+  if (conditionFocus.matchedQuestions === 0) conditionFocus.resultLine = line;
+
   return {
     targetSku,
     targetName,
     badge: data.mode === "live" ? "오늘 실측 발견" : "오늘 외부 조건 발견",
     line,
+    conditionFocus,
     firstQuestion,
     brokenQuestions: outage.brokenQuestionCount,
     totalQuestions: outage.totalQuestions,

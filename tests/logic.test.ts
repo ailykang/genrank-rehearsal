@@ -4,7 +4,7 @@ import {sample,sampleStock} from "../lib/sample";
 import {simulate, type Reading} from "../lib/shop";
 import {parseStock,stockCSV,planCSV} from "../lib/csv";
 import {dataLoader,requestData,weekStartKST,isNewMeasurementWeek,weekCacheExpiry} from "../lib/genrank";
-import {nextHolidayHits,holidaysFor,kstToday,normalizeOpenMeteo,buildExternalContext,buildDiscovery,nextWeekStartISO,weatherRiskLabel,OPEN_METEO_SEOUL_URL,type WeatherSnapshot} from "../lib/external-context";
+import {nextHolidayHits,holidaysFor,kstToday,normalizeOpenMeteo,buildExternalContext,buildDiscovery,buildConditionFocus,prioritizeByCondition,nextWeekStartISO,weatherRiskLabel,OPEN_METEO_SEOUL_URL,CONDITION_HOLIDAY_WINDOW_DAYS,type WeatherSnapshot} from "../lib/external-context";
 test("한 상품의 품절, 공동 추천과 미회복 구분",()=>{
  const plan=simulate(sampleStock,["VC-101"],sample);
  assert.equal(plan.gaps.length,4);assert.equal(plan.recovered,3);
@@ -185,4 +185,77 @@ test("주간 캐시·새 측정 주 감지 근거와 빈 칸 표현 정리",()=>
  const key=departments[0].key,d=catalog(key).reading;
  const b=startBoard(key,3);const csv=exportGuide(b,guide(b,d,key),d);
  assert.ok(!csv.includes("빈자리 남음")&&!csv.includes("빈자리"));
+});
+
+test("orig_3: 날씨·공휴일 조건 → 우선 질문군·품절 결과 인과 규칙",()=>{
+ const now=Date.parse("2026-12-23T08:30:00+09:00");
+ const cold:WeatherSnapshot={ok:true,source:"open-meteo",fetchedAt:"2026-12-22T23:40:00.000Z",timezone:"Asia/Seoul",currentTemp:4.2,days:[
+  {date:"2026-12-23",tmin:1.1,tmax:8.3,precip:29},{date:"2026-12-24",tmin:-1.4,tmax:5.6,precip:14},
+  {date:"2026-12-25",tmin:-10.3,tmax:0.9,precip:2},{date:"2026-12-26",tmin:-12.3,tmax:-6,precip:0},
+  {date:"2026-12-27",tmin:-11.1,tmax:-1.5,precip:45},{date:"2026-12-28",tmin:-10,tmax:-2.4,precip:50},{date:"2026-12-29",tmin:-10.3,tmax:1.7,precip:3}
+ ]};
+ const key=departments[0].key,d=catalog(key).reading;
+ const b=startBoard(key,12);const g=guide(b,d,key);
+ const ext=buildExternalContext({now,weather:cold});
+ const live={...d,mode:"live" as const};
+ const disc=buildDiscovery(g,live,ext);
+ const cf=disc.conditionFocus;
+ // 12월 시즌 포커스 '무선'이 아니라 현재 조건(한파 + 크리스마스 D-2) 키워드로 질문군을 고른다.
+ assert.equal(cf.matchedQuestions,4);
+ assert.equal(cf.matchedAnswers,24);
+ assert.ok(cf.matchedSlugs.includes("home-vacuums-best-robot-vacuum"));
+ assert.ok(cf.matchedSlugs.includes("home-vacuums-best-wet-dry-mop"));
+ assert.ok(cf.matchedSlugs.includes("침구청소기추천해줘"));
+ assert.ok(cf.matchedSlugs.includes("가성비좋은핸디청소기추천해줘"));
+ assert.ok(cf.matched.every(q=>q.matchedKeywords.length>0&&q.answers===6));
+ assert.equal(cf.brokenAnswers,cf.matched.reduce((n,q)=>n+q.brokenAnswers,0));
+ assert.ok(cf.brokenQuestions>=1&&cf.brokenAnswers>0);
+ assert.ok(cf.summaryLine.includes("한파(현재 4.2℃ · 7일 최저 -12.3℃)"));
+ assert.ok(cf.summaryLine.includes("크리스마스 D-2"));
+ assert.ok(cf.summaryLine.includes("침구·물걸레·올인원·로봇·핸디"));
+ assert.ok(cf.summaryLine.includes("질문 4개(답변 24건)"));
+ assert.ok(cf.resultLine.startsWith("이 중 ")&&cf.resultLine.includes("끊기는 질문"));
+ assert.ok(cf.ruleNote.includes("휴리스틱")&&cf.ruleNote.includes("실측 질문 8개 원문 키워드 매칭"));
+ assert.ok(disc.line.includes("실측 질문")); // 기존 발견 1줄은 그대로 유지
+ assert.equal(disc.weatherLine,"서울 지금 4.2℃ · 1.1~8.3℃ (Open-Meteo 08:40 KST 조회)");
+ const discNoCur=buildDiscovery(g,live,{...ext,weather:{...cold,currentTemp:null}});
+ assert.equal(discNoCur.weatherLine,"서울 오늘 1.1℃~8.3℃ (Open-Meteo 08:40 KST 조회)");
+ // 공휴일 D-3 밖이면 공휴일 가중을 넣지 않는다.
+ const far=buildExternalContext({now:Date.parse("2026-12-20T08:30:00+09:00"),weather:cold});
+ const farFocus=buildConditionFocus(g,live,far);
+ assert.deepEqual(farFocus.signals.map(s=>s.id),["cold"]);
+ assert.ok(farFocus.ruleNote.includes("D-3 밖"));
+ // 강수 기준: 온화한데 최대 강수확률 50% 이상이면 물걸레 질문만 당긴다.
+ const rainy:WeatherSnapshot={ok:true,source:"open-meteo",fetchedAt:"2026-12-22T23:40:00.000Z",timezone:"Asia/Seoul",currentTemp:12.1,days:[
+  {date:"2026-12-23",tmin:5,tmax:12,precip:60},{date:"2026-12-24",tmin:4,tmax:11,precip:70},{date:"2026-12-25",tmin:5,tmax:10,precip:20}
+ ]};
+ const rainFocus=buildConditionFocus(g,live,buildExternalContext({now,weather:rainy}));
+ assert.equal(rainFocus.signals[0].id,"rain");
+ assert.deepEqual(rainFocus.keywords,["물걸레","올인원","로봇","핸디"]);
+ assert.equal(rainFocus.matchedQuestions,3);
+ assert.equal(rainFocus.matchedAnswers,18);
+ // 날씨 조회 실패 시 시즌 포커스 키워드로 안전하게 폴백하고 규칙에 그 사실을 적는다.
+ const failed:WeatherSnapshot={ok:false,source:"open-meteo",attemptedAt:"2026-12-22T23:40:00.000Z",reason:"timeout",days:[]};
+ const failFocus=buildConditionFocus(g,live,buildExternalContext({now,weather:failed}));
+ assert.equal(failFocus.signals[0].id,"weather-na");
+ assert.ok(failFocus.summaryLine.includes("날씨 조회 지연"));
+ assert.deepEqual(failFocus.keywords,["무선","올인원","로봇","핸디"]);
+ assert.equal(failFocus.matchedQuestions,4);
+ assert.equal(failFocus.matchedAnswers,24);
+ assert.ok(failFocus.ruleNote.includes("날씨 조회 지연"));
+ assert.ok(failFocus.ruleNote.includes("휴리스틱"));
+ // 공기청정기 분류처럼 조건 키워드가 0건이면 시즌 포커스('난방기')로 한 번 더 찾는다.
+ const airReading=catalog(air).reading;const ag=guide(startBoard(air,12),airReading,air);
+ const airFocus=buildConditionFocus(ag,{...airReading,mode:"live"},ext);
+ assert.ok(airFocus.usedFocusFallback);
+ assert.ok(airFocus.matchedQuestions>0&&airFocus.keywords.includes("난방기"));
+ // 조건 우선 질문을 결과 목록 맨 앞으로 당긴다. 나머지 순서는 유지.
+ const ordered=prioritizeByCondition([{slug:"a"},{slug:"b"},{slug:"c"}],["c"]);
+ assert.deepEqual(ordered.map(i=>i.slug),["c","a","b"]);
+ assert.equal(CONDITION_HOLIDAY_WINDOW_DAYS,3);
+ // Open-Meteo current 파싱(응답에 없으면 null)
+ const withCur=normalizeOpenMeteo({current:{temperature_2m:4.24},daily:{time:["2026-12-23"],temperature_2m_min:[1.1],temperature_2m_max:[8.3],precipitation_probability_max:[22]}},"2026-12-22T23:40:00.000Z");
+ assert.equal(withCur.ok,true);if(withCur.ok)assert.equal(withCur.currentTemp,4.2);
+ const noCur=normalizeOpenMeteo({daily:{time:["2026-12-23"],temperature_2m_min:[1.1],temperature_2m_max:[8.3],precipitation_probability_max:[22]}},"2026-12-22T23:40:00.000Z");
+ assert.equal(noCur.ok,true);if(noCur.ok)assert.equal(noCur.currentTemp,null);
 });

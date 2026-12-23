@@ -5,7 +5,7 @@ import {aliasTerms,normal,type Product,type Reading} from "../lib/shop";
 import {brandSlugs,brandURL,catalog,departments,seasons,sourceURL} from "../lib/catalog";
 import {download,maxBytes,parseStock,stockCSV} from "../lib/csv";
 import {analyzeOutageQuestions} from "../lib/insights";
-import {buildDiscovery,nextWeekStartISO,type ExternalContext} from "../lib/external-context";
+import {buildDiscovery,nextWeekStartISO,prioritizeByCondition,type ExternalContext} from "../lib/external-context";
 import {applyShareQuery,correctDept,delta,encodeShareQuery,exportGuide,guide,nameOf,startBoard,swap,validate,type Board,type Guide} from "../lib/planner";
 import {Art,Channel,Logo} from "./visuals";
 import {Competition} from "./competition";
@@ -60,6 +60,8 @@ export default function Rehearsal({dept,data,external}:{dept:string;data:Reading
  const picked=g.rows.filter(r=>r.active);
  const sample=catalog(dept).stock;
  const discovery=useMemo(()=>buildDiscovery(g,data,external),[g,data,external]);
+ const cond=discovery.conditionFocus;
+ const outcomeItems=useMemo(()=>prioritizeByCondition(outage.items,cond.matchedSlugs),[outage.items,cond.matchedSlugs]);
  const nextWeek=nextWeekStartISO(external.today.iso);
  const leadOut=b.out.includes(discovery.targetSku);
 
@@ -233,7 +235,10 @@ export default function Rehearsal({dept,data,external}:{dept:string;data:Reading
    <span className="discoveryChip">{discovery.weatherLine}</span>
    {discovery.holidayLine&&<span className="discoveryChip">{discovery.holidayLine}</span>}
   </div>
-  <p className="discoveryLine">{discovery.line}</p>
+  {/* orig_3: 날씨·공휴일 조건 → 우선 질문군 → 품절 결과 인과 2줄 + 휴리스틱 규칙 고지 */}
+  <p className="discoveryCond">{cond.summaryLine}</p>
+  <p className="discoveryLine">{cond.resultLine}</p>
+  <p className="condRuleNote">{cond.ruleNote}</p>
   {discovery.firstQuestion&&(
    <p className="discoveryQuestion">가장 먼저 끊기는 AI 추천 질문:{" "}
     <a href={"/question/"+encodeURIComponent(discovery.firstQuestion.slug)+"?dept="+dept}>“{discovery.firstQuestion.question}”</a>
@@ -269,8 +274,9 @@ export default function Rehearsal({dept,data,external}:{dept:string;data:Reading
   <p className="outcomeHeadline">{outage.headline}</p>
   {outage.items.length>0&&(
    <ul className="outcomeQList">
-    {outage.items.slice(0,4).map(item=>(
-     <li className="outcomeQItem" key={item.slug||item.question}>
+    {outcomeItems.slice(0,4).map(item=>{
+     const condFirst=cond.matchedSlugs.includes(item.slug);
+     return <li className={condFirst?"outcomeQItem condItem":"outcomeQItem"} key={item.slug||item.question}>
       <span className={item.saved?"tag":"tag amber"}>
        {outage.brokenQuestionCount===0?"노출 유지":item.saved?"교체로 지킴 ✓":"대체 없음 · 노출 끊김"}
       </span>
@@ -282,13 +288,13 @@ export default function Rehearsal({dept,data,external}:{dept:string;data:Reading
        <span className="outcomeQLink">“{item.question}”</span>
       )}
       <span className="outcomeQMeta">
-       {item.lostAnswers>0?`영향 답변 ${item.lostAnswers}건`:`관련 답변 ${item.savedAnswers}건`}
+       {condFirst?"오늘 조건 우선 · ":""}{item.lostAnswers>0?`영향 답변 ${item.lostAnswers}건`:`관련 답변 ${item.savedAnswers}건`}
       </span>
       <a className="cardSource" href={item.genrankSlug?"https://www.genrank.com/ko-kr/q/"+encodeURIComponent(item.genrankSlug):sourceURL(dept)} target="_blank" rel="noreferrer">
        GenRank ↗
       </a>
      </li>
-    ))}
+    })}
    </ul>
   )}
   <small className="insightBasis">{outage.basisLine} · {discovery.basisLine} · 위 질문 목록은 <b>실측 응답 근거</b>이며, 아래 유입 지수(%)는 <b>품절 시뮬레이션(가정)</b>입니다.</small>
@@ -375,6 +381,7 @@ export default function Rehearsal({dept,data,external}:{dept:string;data:Reading
  <p>한 답변에 여러 상품이 있으면 최고점만 남겨 각 상품 점수 비율대로 나눕니다. 가게 기여도는 전체 점수에서 차지하는 비율입니다. 대체 상품은 해당 자리에서 새로 더할 수 있는 점수가 높은 재고부터 고릅니다.</p>
  <p>품절 직전과 비교하면 품절 시 {delta(loss.total,current.total)}, 교체 시 {delta(after.total,current.total)}입니다. {data.skipped}건은 자료가 불완전해 제외했습니다.</p>
  <p>외부 실측 조건: {discovery.basisLine}. 날씨는 Open-Meteo 서울 7일 예보를 서버에서 30분 캐시로 조회하고, 공휴일은 관공서 공휴일(대체공휴일 포함) 달력으로 다음 공휴일 D-Day를 계산합니다. 조회에 실패하면 날씨 조건은 반영하지 않고 기준 시각만 표시합니다.</p>
+ <p>오늘 조건 우선 질문: {cond.summaryLine}. {cond.ruleNote}. 이 규칙은 날씨·공휴일 키워드로 질문군의 순서를 앞으로 당기는 휴리스틱이며, 질문별 실측 응답 수와 품절 시 끊기는 답변 수 자체는 바꾸지 않습니다.</p>
  <p>응답 캐시: GenRank 분류 응답은 측정 주({data.week}) 단위 키로 서버에 저장하고(최대 6시간), 브라우저는 60초 동안 같은 요청을 공유합니다. 새 측정 주(일요일 00:00 KST)가 시작되면 다음 요청에서 다시 읽어 갱신하며, 새 주차가 감지되면 재점검 버튼에 ‘새 주차 갱신됨’으로 표시됩니다.</p>
  <p>외부 실측 출처: Open-Meteo (서울 37.5665°N, 126.978°E) · 대한민국 관공서 공휴일(2026·2027년 월력요항)</p>
  <a href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ↗</a></>}
