@@ -314,3 +314,24 @@ dialog input::file-selector-button{margin-right:12px;font-weight:650;color:var(-
   .qEntityChips{justify-content:flex-start}
   .hero .btn,.suggest .btn,.outline,.competition form .btn{min-height:44px}
 }
+
+/* 오늘 실측 발견 1줄 배너 · 외부 실측 조건(Open-Meteo · 공휴일 D-Day) */
+.discoveryBar{margin:14px 0 18px;padding:16px 20px;border-color:#9ccbb9;background:linear-gradient(180deg,#f4fbf7 0%,#ffffff 100%)}
+.discoveryHead{display:flex;align-items:center;flex-wrap:wrap;gap:6px 9px;font-size:12.5px;color:#365553}
+.discoveryHead time{font-weight:720;color:#173f39}
+.discoveryChip{display:inline-flex;align-items:center;padding:3px 8px;border-radius:6px;background:#e6f2ec;border:1px solid #c3dbd0;color:#1d4b43;font-size:12px;font-weight:640;font-variant-numeric:tabular-nums}
+.discoveryLine{margin-top:9px;font-size:16.5px;line-height:1.5;font-weight:760;color:var(--ink);letter-spacing:-.03em}
+.discoveryQuestion{margin-top:6px;font-size:13.5px;color:#3d5658;font-weight:600}
+.discoveryQuestion a{color:#005d4b;font-weight:720;text-decoration:underline;text-underline-offset:3px}
+.discoveryQuestion span{color:var(--text);font-weight:500}
+.discoveryActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.discoveryActions .btn{min-height:40px}
+.discoveryCtx{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:10px;font-size:12px;color:#4d6365}
+.cacheNote{margin-top:6px;font-size:12px;color:#5b6f70}
+@media(max-width:640px){
+  .discoveryBar{padding:14px 13px;margin:12px 0 14px}
+  .discoveryLine{font-size:15px;line-height:1.48}
+  .discoveryQuestion{font-size:12.5px}
+  .discoveryActions .btn{min-height:44px;padding:0 12px;font-size:13.5px;flex:1 1 auto;white-space:normal;text-align:center}
+  .discoveryCtx{font-size:11.5px}
+}

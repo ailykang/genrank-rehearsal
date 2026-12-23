@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { SeasonPage } from "../../season-page";
 import { departments, themes } from "../../../lib/catalog";
 import { load } from "../../../lib/server";
+import { getExternalContext } from "../../../lib/external-context.server";
 import Rehearsal from "../../rehearsal";
 
 type Props = { params: Promise<{ key: string }> };
@@ -67,5 +68,6 @@ export default async function Category({ params }: Props) {
   const ref = Object.values(themes).find((t) => t.key === key);
   if (ref) return <SeasonPage theme={ref} />;
   if (!departments.some((d) => d.key === key)) notFound();
-  return <Rehearsal key={key} data={await load(key)} dept={key} />;
+  const [data, external] = await Promise.all([load(key), getExternalContext()]);
+  return <Rehearsal key={key} data={data} dept={key} external={external} />;
 }

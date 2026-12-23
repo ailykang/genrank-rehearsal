@@ -1,0 +1,41 @@
+name: weekly-refresh-check
+
+# GenRank 측정 주는 매주 일요일 00:00 KST에 바뀐다.
+# 그 직후(일요일 00:10 KST = 토요일 15:10 UTC)에 서버 캐시를 비우고 새 주차 응답을 확인한다.
+on:
+  schedule:
+    - cron: "10 15 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger weekly cache refresh and verify measurement week
+        run: |
+          curl -fsS --max-time 25 --retry 2 --retry-delay 5 \
+            "https://rehearsal.exito-com.co.kr/api/refresh-check?force=1" \
+            -o refresh-check.json
+          cat refresh-check.json
+          python3 - <<'PY'
+          import json, sys
+          d = json.load(open("refresh-check.json", encoding="utf-8"))
+          if not d.get("ok"):
+              sys.exit("refresh-check failed: %s" % d)
+          print("expectedWeek:", d["expectedWeek"], "| todayKST:", d["todayKST"])
+          for row in d.get("departments", []):
+              print(row)
+              if row.get("error"):
+                  sys.exit("department error: %s" % row)
+          PY
+
+      - name: Upload check result
+        uses: actions/upload-artifact@v4
+        with:
+          name: refresh-check
+          path: refresh-check.json
+          retention-days: 14

@@ -11,7 +11,7 @@ const pretendard = localFont({
 const siteUrl = (process.env.SITE_URL || "https://rehearsal.exito-com.co.kr").replace(/\/+$/, "");
 const siteTitle = "품절 리허설 | 이번 달 진열 순서 기획 가이드";
 const siteDescription =
-  "자사몰·스마트스토어 MD가 시즌 행사 전 주력 상품 품절에 대비해 AI 추천 유입을 지키는 진열 순서·대체 재고·경쟁 출처를 3분 안에 시뮬레이션합니다.";
+  "자사몰·스마트스토어 MD가 시즌 행사 전 주력 상품 품절에 대비해 오늘 서울 날씨·다음 공휴일 D-Day와 GenRank 실측 AI 추천 질문을 함께 보고 진열 순서·대체 재고를 3분 안에 시뮬레이션합니다.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

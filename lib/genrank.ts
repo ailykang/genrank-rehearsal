@@ -63,23 +63,35 @@ export async function requestData(key:string, send:typeof fetch=fetch,categoryKe
   return normalizeGenRank(active,bulk,ranking);
 }
 
-function weekStart(now:number) {
+/** GenRank 측정 주 시작일(일요일 00:00 KST)의 날짜(YYYY-MM-DD). 측정 주는 일요일마다 바뀐다. */
+export function weekStartKST(now=Date.now()) {
   const date=new Date(now+9*3600000);
   date.setUTCDate(date.getUTCDate()-date.getUTCDay());
   return date.toISOString().slice(0,10);
 }
+/** 새 측정 주 감지: API 응답의 week_start가 이번 주 시작일과 다르면 새 주차다. */
+export function isNewMeasurementWeek(week:string,now=Date.now()){
+  return /^\d{4}-\d{2}-\d{2}$/.test(week)&&week!==weekStartKST(now);
+}
+/** 응답 week_start가 이번 주와 같으면 다음 일요일 00:00 KST까지, 다르면 6시간 뒤 다시 조회한다. */
+export function weekCacheExpiry(week:string,now=Date.now()){
+  const start=weekStartKST(now);
+  return week===start ? Date.parse(start+"T00:00:00+09:00")+7*86400000 : now+6*3600000;
+}
 // 하나의 로컬 서버에서 동시에 열린 탭도 같은 요청을 공유한다.
+// - 이번 주 응답이면 다음 일요일 00:00 KST(새 측정 주 시작)까지 저장된 응답을 쓴다.
+// - 주차가 어긋난 응답(지난 주 데이터, 새 주 측정 전)은 6시간 뒤 다시 읽어 갱신한다.
+// - 조회 실패 시 30초 뒤 재시도하고, 화면에는 fallback(체험용 예시)으로 표시한다.
 export function dataLoader(read=requestData, clock=Date.now,example:Reading=sample) {
   let cache:Promise<Reading>|undefined;
   let expires=0;
-  return (key?:string):Promise<Reading>=>{
+  const load=(key?:string):Promise<Reading>=>{
     if(!key?.trim()) return Promise.resolve(example);
     const now=clock();
     if(cache && now<expires) return cache;
-    const start=weekStart(now);
     expires=now+60000;
     cache=read(key.trim()).then(data=>{
-      expires=data.week===start ? Date.parse(start+"T00:00:00+09:00")+7*86400000 : now+6*3600000;
+      expires=weekCacheExpiry(data.week,now);
       return data;
     }).catch(()=>{
       expires=now+30000;
@@ -87,5 +99,8 @@ export function dataLoader(read=requestData, clock=Date.now,example:Reading=samp
     });
     return cache;
   };
+  // 새 측정 주가 시작되거나 /api/refresh-check?force=1 로 강제 갱신할 때 저장된 응답을 비운다.
+  load.clear=()=>{cache=undefined;expires=0};
+  return load;
 }
 

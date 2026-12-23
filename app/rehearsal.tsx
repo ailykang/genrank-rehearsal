@@ -5,6 +5,7 @@ import {aliasTerms,normal,type Product,type Reading} from "../lib/shop";
 import {brandSlugs,brandURL,catalog,departments,seasons,sourceURL} from "../lib/catalog";
 import {download,maxBytes,parseStock,stockCSV} from "../lib/csv";
 import {analyzeOutageQuestions} from "../lib/insights";
+import {buildDiscovery,nextWeekStartISO,type ExternalContext} from "../lib/external-context";
 import {applyShareQuery,correctDept,delta,encodeShareQuery,exportGuide,guide,nameOf,startBoard,swap,validate,type Board,type Guide} from "../lib/planner";
 import {Art,Channel,Logo} from "./visuals";
 import {Competition} from "./competition";
@@ -34,8 +35,8 @@ function genrankLinkForProduct(p:Product,data:Reading,dept:string){
   return fallbackSlug?brandURL(fallbackSlug):sourceURL(dept);
 }
 
-export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
- const [b,setBoard]=useState(()=>startBoard(dept));
+export default function Rehearsal({dept,data,external}:{dept:string;data:Reading;external:ExternalContext}){
+ const [b,setBoard]=useState(()=>startBoard(dept,external.today.month));
  const [history,stack]=useState<Board[]>([]);
  const [ready,activate]=useState(false);
  const [drafts,list]=useState<Draft[]>([]);
@@ -58,12 +59,15 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  const live=data.mode==="live";
  const picked=g.rows.filter(r=>r.active);
  const sample=catalog(dept).stock;
+ const discovery=useMemo(()=>buildDiscovery(g,data,external),[g,data,external]);
+ const nextWeek=nextWeekStartISO(external.today.iso);
+ const leadOut=b.out.includes(discovery.targetSku);
 
  const max=Math.max(current.total,loss.total,after.total,ordinary,1);
  useEffect(()=>{
   try{
    const auto=localStorage.getItem(storage);
-   const initial=auto?validate(JSON.parse(auto),dept):startBoard(dept);
+   const initial=auto?validate(JSON.parse(auto),dept):startBoard(dept,external.today.month);
    const restored=applyShareQuery(initial,location.search,dept);
    if(restored.shared){
     window.history.replaceState(null,"",location.pathname);
@@ -80,7 +84,7 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
    }
   }catch{alertUser("일부 저장 내용을 열지 못했습니다. 이 창에서는 CSV로 보관해 주세요.");return}
   activate(true);
- },[dept,storage,recheckKey]);
+ },[dept,storage,recheckKey,external.today.month]);
  useEffect(()=>{
   if(!ready)return;
   try{localStorage.setItem(storage,JSON.stringify(b));alertUser("")}
@@ -221,6 +225,30 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  )}
  {warning&&<p className="error" role="alert">{warning}</p>}
 
+ {/* 오늘 실측 발견 1줄 + 즉시 품절 시험 (above the fold) */}
+ <section className="discoveryBar paper" aria-label="오늘 실측 발견">
+  <div className="discoveryHead">
+   <span className="factBadge">{discovery.badge}</span>
+   <time dateTime={external.today.iso}>{external.today.label}</time>
+   <span className="discoveryChip">{discovery.weatherLine}</span>
+   {discovery.holidayLine&&<span className="discoveryChip">{discovery.holidayLine}</span>}
+  </div>
+  <p className="discoveryLine">{discovery.line}</p>
+  {discovery.firstQuestion&&(
+   <p className="discoveryQuestion">가장 먼저 끊기는 AI 추천 질문:{" "}
+    <a href={"/question/"+encodeURIComponent(discovery.firstQuestion.slug)+"?dept="+dept}>“{discovery.firstQuestion.question}”</a>
+    <span> · 영향 답변 {discovery.firstQuestion.lostAnswers}건</span>
+   </p>
+  )}
+  <div className="discoveryActions">
+   <button className="btn solid" disabled={!discovery.targetSku} aria-pressed={leadOut} aria-label={leadOut?"품절 해제":discovery.targetName+" 품절 시험"} onClick={()=>toggle(discovery.targetSku)}>
+    {leadOut?"품절 해제":"지금 품절 시험"}
+   </button>
+   <a className="btn" href="#outcome">영향 질문 {discovery.brokenQuestions}개 보기 ↓</a>
+  </div>
+  <p className="discoveryCtx">{discovery.conditionLine} · <a className="cardSource" href={sourceURL(dept)} target="_blank" rel="noreferrer">GenRank 실측 질문 원문 ↗</a></p>
+ </section>
+
  {/* 주인공 섹션: 품절 영향 리허설 결과 (Before -> After 실제 질문 기반) */}
  <section className="rehearsalOutcome paper" id="outcome" aria-label="품절 영향 리허설 결과">
   <div className="outcomeTop">
@@ -244,7 +272,7 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
     {outage.items.slice(0,4).map(item=>(
      <li className="outcomeQItem" key={item.slug||item.question}>
       <span className={item.saved?"tag":"tag amber"}>
-       {outage.brokenQuestionCount===0?"노출 유지":item.saved?"교체로 지킴 ✓":"빈자리 주의"}
+       {outage.brokenQuestionCount===0?"노출 유지":item.saved?"교체로 지킴 ✓":"대체 없음 · 노출 끊김"}
       </span>
       {item.slug?(
        <a className="outcomeQLink" href={"/question/"+encodeURIComponent(item.slug)+"?dept="+dept}>
@@ -263,7 +291,7 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
     ))}
    </ul>
   )}
-  <small className="insightBasis">{outage.basisLine} · 위 질문 목록은 <b>실측 응답 근거</b>이며, 아래 유입 지수(%)는 <b>품절 시뮬레이션(가정)</b>입니다.</small>
+  <small className="insightBasis">{outage.basisLine} · {discovery.basisLine} · 위 질문 목록은 <b>실측 응답 근거</b>이며, 아래 유입 지수(%)는 <b>품절 시뮬레이션(가정)</b>입니다.</small>
  </section>
 
  {/* 2027 마케팅 달력 */}
@@ -301,7 +329,7 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  <strong>{p.model}</strong><small>{cash(p.price)} · 재고 {p.stock}개</small>
  <span className="contrib"><span>가게 기여도</span><b>{share.toFixed(1)}%</b></span></span>
  </button><a className="productSourceLink" href={brandHref} target="_blank" rel="noreferrer">GenRank {p.brand} 데이터 ↗</a></li>})}</ol></div>
- <details className="order"><summary>추천 순서와 품절 시 다음 상품</summary>{g.recommended.map(({p,pick},i)=><p key={p.sku}>{i+1}. {nameOf(p)} → {pick?nameOf(pick):"빈자리 남음"}</p>)}</details>
+ <details className="order"><summary>추천 순서와 품절 시 다음 상품</summary>{g.recommended.map(({p,pick},i)=><p key={p.sku}>{i+1}. {nameOf(p)} → {pick?nameOf(pick):"대체 후보 없음"}</p>)}</details>
  </section>
 
  <aside><section className="impact" id="impact">
@@ -317,7 +345,7 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  {picked.map(r=>{
   const pickHref=r.pick?genrankLinkForProduct(r.pick,data,dept):sourceURL(dept);
   return <div className="swap" key={r.p.sku}>
-   <div className="line"><span className="old">{nameOf(r.p)}</span><span className={r.pick?"tag":"tag amber"}>{r.pick?"대체 상품 있음":"빈자리 남음"}</span></div>
+   <div className="line"><span className="old">{nameOf(r.p)}</span><span className={r.pick?"tag":"tag amber"}>{r.pick?"대체 상품 있음":"대체 후보 없음"}</span></div>
    {r.pick?<><div className="next"><Art item={r.pick}/><div><b>{nameOf(r.pick)}</b><p>{cash(r.pick.price)} · 재고 {r.pick.stock}개</p>
    <small>{r.pick.rank?"분류 "+r.pick.rank+"위 · ":""}관련 답변 {r.pick.hits.length}건 · <a href={pickHref} target="_blank" rel="noreferrer">GenRank {r.pick.brand} ↗</a></small></div></div>
    <button className="btn outline" onClick={()=>replace(r)}><RefreshCw size={15}/>이 상품으로 바로 교체</button></>:<p>같은 유형 중 AI 답변에 나온 대체 재고가 없습니다.</p>}
@@ -327,7 +355,8 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
 
  <section className="paper evidence"><div className="line"><h2>살펴본 AI 답변</h2><a className="cardSource" href={sourceURL(dept)} target="_blank" rel="noreferrer">GenRank 원문 ↗</a></div>
  <div className="chips">{Array.from(new Set(data.answers.map(a=>a.model))).map(n=><Channel key={n} name={n}/>)}</div>
- <p>{live?"유효한 답변":"가상 답변"} {data.answers.length}건 · {data.week} 시작 주 · <a href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ↗</a></p></section></aside></div>
+ <p>{live?"유효한 답변":"가상 답변"} {data.answers.length}건 · {data.week} 시작 주 · <a href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ↗</a></p>
+ <p className="cacheNote">측정 주 {data.week}(일요일 시작) · 주간 응답 캐시 최대 6시간 · 다음 자동 갱신 {nextWeek} 00:00 KST(새 주차 감지 시 재조회)</p></section></aside></div>
 
  <Competition data={data} dept={dept}/>
  <footer className="line"><span>{ready&&!warning?"이 브라우저에 자동 저장됩니다.":"진열안은 CSV로 보관할 수 있습니다."} 쇼핑몰 진열은 바뀌지 않습니다.</span><a href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ↗</a></footer>
@@ -345,6 +374,9 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  <p>이달의 {g.focus}에만 {b.boost}%를 더하고, 앞에 놓인 상품 수 × 0.12에 1을 더한 값으로 나눕니다. 진열 위치와 계절 효과는 시연용 가정입니다.</p>
  <p>한 답변에 여러 상품이 있으면 최고점만 남겨 각 상품 점수 비율대로 나눕니다. 가게 기여도는 전체 점수에서 차지하는 비율입니다. 대체 상품은 해당 자리에서 새로 더할 수 있는 점수가 높은 재고부터 고릅니다.</p>
  <p>품절 직전과 비교하면 품절 시 {delta(loss.total,current.total)}, 교체 시 {delta(after.total,current.total)}입니다. {data.skipped}건은 자료가 불완전해 제외했습니다.</p>
+ <p>외부 실측 조건: {discovery.basisLine}. 날씨는 Open-Meteo 서울 7일 예보를 서버에서 30분 캐시로 조회하고, 공휴일은 관공서 공휴일(대체공휴일 포함) 달력으로 다음 공휴일 D-Day를 계산합니다. 조회에 실패하면 날씨 조건은 반영하지 않고 기준 시각만 표시합니다.</p>
+ <p>응답 캐시: GenRank 분류 응답은 측정 주({data.week}) 단위 키로 서버에 저장하고(최대 6시간), 브라우저는 60초 동안 같은 요청을 공유합니다. 새 측정 주(일요일 00:00 KST)가 시작되면 다음 요청에서 다시 읽어 갱신하며, 새 주차가 감지되면 재점검 버튼에 ‘새 주차 갱신됨’으로 표시됩니다.</p>
+ <p>외부 실측 출처: Open-Meteo (서울 37.5665°N, 126.978°E) · 대한민국 관공서 공휴일(2026·2027년 월력요항)</p>
  <a href={sourceURL(dept)} target="_blank" rel="noreferrer">출처: GenRank.com ↗</a></>}
  {popup==="save"&&<form onSubmit={e=>{e.preventDefault();if(!name.trim()){warn("이름을 입력하세요.");return}
  if(save([{id:crypto.randomUUID(),title:name.trim(),time:new Date().toLocaleString("ko-KR"),board:b},...drafts])){open(null);tell(name+" 저장 완료")}}}>
@@ -355,7 +387,7 @@ export default function Rehearsal({dept,data}:{dept:string;data:Reading}){
  <button aria-label={d.title+" 삭제"} onClick={()=>asked!==d.id?ask(d.id):save(drafts.filter(item=>item.id!==d.id))}>{asked===d.id?"삭제 확인":<Trash2 size={17}/>}</button></div>)}</>}
  {popup==="reserve"&&b.items.filter(p=>!b.order.includes(p.sku)).map(p=><p key={p.sku}>{nameOf(p)} · {b.out.includes(p.sku)?"가상 품절":p.stock+"개"} · {cash(p.price)} · <a href={genrankLinkForProduct(p,data,dept)} target="_blank" rel="noreferrer">GenRank ↗</a></p>)}
  {popup==="questions"&&<><p>{g.gaps.length?g.gaps.length+"건의 답변이 빠집니다.":"빠지는 답변이 없습니다."}</p>
- {g.gaps.map(i=>{const ans=data.answers[i];return <div className="question" key={i}><Channel name={ans.model}/><p>{ans.slug?<a href={"/question/"+encodeURIComponent(ans.slug)+"?dept="+dept}>{ans.question}</a>:ans.question} · <a target="_blank" rel="noreferrer" href={ans.slug?"https://www.genrank.com/ko-kr/q/"+encodeURIComponent(ans.slug):sourceURL(dept)}>GenRank ↗</a></p><span className={after.answers.has(i)?"tag":"tag amber"}>{after.answers.has(i)?"교체 후 다시 포함":"빈자리 남음"}</span></div>})}</>}
+ {g.gaps.map(i=>{const ans=data.answers[i];return <div className="question" key={i}><Channel name={ans.model}/><p>{ans.slug?<a href={"/question/"+encodeURIComponent(ans.slug)+"?dept="+dept}>{ans.question}</a>:ans.question} · <a target="_blank" rel="noreferrer" href={ans.slug?"https://www.genrank.com/ko-kr/q/"+encodeURIComponent(ans.slug):sourceURL(dept)}>GenRank ↗</a></p><span className={after.answers.has(i)?"tag":"tag amber"}>{after.answers.has(i)?"교체 후 다시 포함":"품절 후 노출 끊김"}</span></div>})}</>}
  {error&&<p role="alert" className="error">{error}</p>}
  </dialog></>
 }

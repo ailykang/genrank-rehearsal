@@ -148,7 +148,7 @@ export function exportGuide(b:Board,g:Guide,d:Reading) {
     ["시즌","이달 품목","권장 순서","현재 순서","SKU","상품명","남은 재고","가상 품절","가게 기여도(%)","대체 SKU","품절 시 다음 상품","대체 재고","평소 대비 현재","품절 가정","교체 가정","현재 대비 품절","현재 대비 교체","시즌 가정(%)","재고 기준","응답 기준","측정 주","출처"],
     ...g.rows.map(({p,i,pick,share})=>[
       "2027년 "+b.month+"월 "+g.occasion,g.focus,g.newOrder.indexOf(p.sku)+1,i+1,p.sku,nameOf(p),p.stock,b.out.includes(p.sku)?"Y":"N",share.toFixed(1),
-      pick?.sku??"",pick?nameOf(pick):"빈자리 남음",pick?.stock??"",delta(g.current.total,g.ordinary),delta(g.loss.total,g.ordinary),delta(g.after.total,g.ordinary),
+      pick?.sku??"",pick?nameOf(pick):"대체 후보 없음",pick?.stock??"",delta(g.current.total,g.ordinary),delta(g.loss.total,g.ordinary),delta(g.after.total,g.ordinary),
       delta(g.loss.total,g.current.total),delta(g.after.total,g.current.total),b.boost,b.file?"업로드":"가상 재고",d.mode==="live"?"실측 기반 예상":"가상 응답 예시",d.week,"GenRank.com"])
   ],{escapeFormulae:true,newline:"\r\n"});
 }

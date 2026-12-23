@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {sample,sampleStock} from "../lib/sample";
 import {simulate, type Reading} from "../lib/shop";
 import {parseStock,stockCSV,planCSV} from "../lib/csv";
-import {dataLoader,requestData} from "../lib/genrank";
+import {dataLoader,requestData,weekStartKST,isNewMeasurementWeek,weekCacheExpiry} from "../lib/genrank";
+import {nextHolidayHits,holidaysFor,kstToday,normalizeOpenMeteo,buildExternalContext,buildDiscovery,nextWeekStartISO,weatherRiskLabel,OPEN_METEO_SEOUL_URL,type WeatherSnapshot} from "../lib/external-context";
 test("한 상품의 품절, 공동 추천과 미회복 구분",()=>{
  const plan=simulate(sampleStock,["VC-101"],sample);
  assert.equal(plan.gaps.length,4);assert.equal(plan.recovered,3);
@@ -116,4 +117,72 @@ test("품절 영향 질문 리허설(Before -> After) 분석 및 공유 링크 �
  assert.equal(restored.board.boost,30);
  assert.deepEqual(restored.board.out,edited.out);
  assert.deepEqual(restored.board.order,edited.order);
+});
+
+test("외부 실측: 2026·2027 공휴일 표와 오늘 기준 D-Day 계산",()=>{
+ const hits=nextHolidayHits("2026-12-23",3);
+ assert.equal(hits[0].date,"2026-12-25");assert.equal(hits[0].name,"크리스마스");assert.equal(hits[0].dday,2);
+ assert.equal(hits[1].date,"2027-01-01");assert.equal(hits[1].name,"신정");assert.equal(hits[1].dday,9);
+ assert.equal(nextHolidayHits("2027-12-26",1)[0].name,"대체공휴일(크리스마스)");
+ const y2027=holidaysFor(2027).map(h=>h.date+" "+h.name);
+ assert.ok(y2027.includes("2027-02-09 대체공휴일(설날)"));
+ assert.ok(y2027.includes("2027-05-13 부처님오신날"));
+ assert.ok(y2027.includes("2027-09-15 추석"));
+ assert.ok(y2027.includes("2027-10-04 대체공휴일(개천절)"));
+ const y2028=holidaysFor(2028);
+ assert.ok(y2028.some(h=>h.date==="2028-01-01"&&h.note));
+ assert.equal(kstToday(Date.parse("2026-12-23T08:30:00+09:00")).iso,"2026-12-23");
+ assert.equal(nextWeekStartISO("2026-12-23"),"2026-12-27");
+ assert.equal(nextWeekStartISO("2026-12-27"),"2027-01-03");
+});
+
+test("외부 실측: Open-Meteo 응답 정규화와 실패 시 기준 시각 폴백",()=>{
+ assert.ok(OPEN_METEO_SEOUL_URL.includes("latitude=37.5665")&&OPEN_METEO_SEOUL_URL.includes("timezone=Asia%2FSeoul"));
+ const good=normalizeOpenMeteo({timezone:"Asia/Seoul",daily:{time:["2026-12-23","2026-12-24","bad-date"],temperature_2m_min:[1.14,-1.44,-99],temperature_2m_max:[8.34,5.61,-99],precipitation_probability_max:[29.4,null,-1]}},"2026-12-22T23:40:00.000Z");
+ assert.equal(good.ok,true);
+ if(good.ok){assert.equal(good.days.length,2);assert.equal(good.days[0].tmin,1.1);assert.equal(good.days[0].tmax,8.3);assert.equal(good.days[0].precip,29);assert.equal(good.days[1].precip,null);}
+ const bad=normalizeOpenMeteo({daily:{time:[]}},"2026-12-22T23:40:00.000Z");
+ assert.equal(bad.ok,false);
+ if(!bad.ok)assert.equal(bad.attemptedAt,"2026-12-22T23:40:00.000Z");
+});
+
+test("첫 화면 실측 발견 1줄: 날씨·공휴일 D-Day와 GenRank 질문 변화 결합",()=>{
+ const now=Date.parse("2026-12-23T08:30:00+09:00");
+ const good:WeatherSnapshot={ok:true,source:"open-meteo",fetchedAt:"2026-12-22T23:40:00.000Z",timezone:"Asia/Seoul",days:[
+  {date:"2026-12-23",tmin:1.1,tmax:8.3,precip:29},{date:"2026-12-24",tmin:-1.4,tmax:5.6,precip:14},
+  {date:"2026-12-25",tmin:-10.3,tmax:0.9,precip:2},{date:"2026-12-26",tmin:-12.3,tmax:-6,precip:0},
+  {date:"2026-12-27",tmin:-11.1,tmax:-1.5,precip:45},{date:"2026-12-28",tmin:-10,tmax:-2.4,precip:50},{date:"2026-12-29",tmin:-10.3,tmax:1.7,precip:3}
+ ]};
+ const key=departments[0].key,d=catalog(key).reading;
+ const b=startBoard(key,12);const g=guide(b,d,key);
+ const ext=buildExternalContext({now,weather:good});
+ assert.equal(ext.today.iso,"2026-12-23");assert.equal(ext.holidays.nextShopping?.name,"크리스마스");assert.equal(ext.holidays.nextShopping?.dday,2);
+ const disc=buildDiscovery(g,d,ext);
+ assert.ok(disc.line.includes("체험 질문")&&disc.line.includes("끊기"));
+ assert.equal(disc.badge,"오늘 외부 조건 발견");
+ const liveDisc=buildDiscovery(g,{...d,mode:"live"},ext);
+ assert.ok(liveDisc.line.includes("실측 질문"));assert.equal(liveDisc.badge,"오늘 실측 발견");
+ assert.ok(disc.targetName.length>0);assert.ok(disc.firstQuestion);
+ assert.ok(disc.weatherLine.includes("서울 오늘 1.1℃~8.3℃")&&disc.weatherLine.includes("08:40 KST 조회"));
+ assert.equal(disc.holidayLine,"다음 공휴일 크리스마스 D-2 (2026-12-25)");
+ assert.ok(disc.basisLine.includes("2026년 12월 23일(수)"));
+ assert.ok(weatherRiskLabel(good).startsWith("한파 기준"));
+ const failed:WeatherSnapshot={ok:false,source:"open-meteo",attemptedAt:"2026-12-22T23:40:00.000Z",reason:"timeout",days:[]};
+ const disc2=buildDiscovery(g,d,buildExternalContext({now,weather:failed}));
+ assert.ok(disc2.weatherLine.includes("조회 지연")&&!disc2.weatherLine.includes("조회)"));
+ assert.equal(disc2.weatherOk,false);
+ assert.equal(disc2.holidayLine,"다음 공휴일 크리스마스 D-2 (2026-12-25)");
+ assert.ok(weatherRiskLabel(failed).includes("조회 지연"));
+});
+
+test("주간 캐시·새 측정 주 감지 근거와 빈 칸 표현 정리",()=>{
+ const now=Date.parse("2026-12-23T08:30:00+09:00");
+ assert.equal(weekStartKST(now),"2026-12-20");
+ assert.equal(isNewMeasurementWeek("2026-12-20",now),false);
+ assert.equal(isNewMeasurementWeek("2026-12-13",now),true);
+ assert.equal(weekCacheExpiry("2026-12-20",now),Date.parse("2026-12-27T00:00:00+09:00"));
+ assert.equal(weekCacheExpiry("2026-12-13",now),now+6*3600000);
+ const key=departments[0].key,d=catalog(key).reading;
+ const b=startBoard(key,3);const csv=exportGuide(b,guide(b,d,key),d);
+ assert.ok(!csv.includes("빈자리 남음")&&!csv.includes("빈자리"));
 });
