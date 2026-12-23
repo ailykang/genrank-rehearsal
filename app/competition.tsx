@@ -75,7 +75,7 @@ export function Competition({data,dept}:{data:Reading;dept:string}){
       <div className="skeletonWrap" role="status" aria-live="polite">
        <span className="skeletonBar"/>
        <span className="skeletonBar short"/>
-       <small>{res.slow?"응답이 지연되고 있습니다. 잠시만 기다려 주세요…":"출처와 인용 도메인을 불러오는 중입니다…"}</small>
+       <small>{res.slow?"응답이 늦어지고 있습니다. 잠시만 기다려 주세요.":"출처와 인용 도메인을 불러오는 중입니다."}</small>
       </div>
      ):isErr?(
       <div className="inlineError" role="alert">

@@ -208,7 +208,7 @@ export default function Rehearsal({dept,data,external}:{dept:string;data:Reading
  {reloading&&(
   <div role="status" aria-live="polite" className="loadingBar paper">
    <span className="skeletonBar"/>
-   <span>GenRank 최신 실측 데이터를 불러오는 중입니다. 응답이 지연되고 있습니다…</span>
+   <span>GenRank 최신 실측 데이터를 불러오는 중입니다.</span>
   </div>
  )}
  {data.mode==="fallback"&&(

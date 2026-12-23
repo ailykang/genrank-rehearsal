@@ -38,7 +38,7 @@
 
 - **시맨틱·키보드 접근성**: 상품 토글(`aria-pressed`), 상태 안내(`role="status"`, `aria-live="polite"`), 오류(`role="alert"`), 모달(`<dialog>` + `Escape` 닫기). 각 상품 카드의 GenRank 원문 링크(`.productSourceLink`)는 `<button>` 외부 형제 `<a>`로 분리해 중첩 인터랙티브 요소 위반을 원천 차단했다.
 - **로딩·빈 결과·오류 상태 UI**:
-  - 느린 응답/로딩: `.skeletonWrap` 쉬머 스켈레톤 2줄 + `"출처와 인용 도메인을 불러오는 중입니다…"` / `.loadingBar`
+  - 느린 응답/로딩: `.skeletonWrap` 쉬머 스켈레톤 2줄 + `"출처와 인용 도메인을 불러오는 중입니다."`(지연 시 `"응답이 늦어지고 있습니다. 잠시만 기다려 주세요."`) / `.loadingBar`
   - 빈 결과: `"일치하는 브랜드가 없습니다. 영문·한글 공식 브랜드명으로 다시 검색해 보세요."` / `"이번 주 유효한 AI 응답이 비어 있습니다."`
   - API 오류(429·503·네트워크): 원인별 한국어 안내 문구 + **`[다시 시도]`** / **`[실측 다시 불러오기]`** 버튼
 - **자체 제작 SVG**: 6개 AI 채널 아이콘([visuals.tsx](app/visuals.tsx))과 가전 일러스트([illustrations.tsx](app/illustrations.tsx))는 외부 이미지 요청 없이 인라인 SVG로 렌더링한다. `prefers-reduced-motion: reduce` 시 모든 전환 애니메이션을 비활성화한다.
